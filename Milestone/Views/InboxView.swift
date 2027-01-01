@@ -2,14 +2,17 @@ import SwiftUI
 
 struct InboxView: View {
     let auth: AuthStore
+    @Binding var deepLink: DeepLink?
+    @Environment(\.scenePhase) private var scenePhase
     @State private var store: TaskStore
     @State private var newTask = ""
     @State private var selected: TaskItem?
     @State private var user: User?
     @State private var isAdding = false
 
-    init(auth: AuthStore) {
+    init(auth: AuthStore, deepLink: Binding<DeepLink?>) {
         self.auth = auth
+        _deepLink = deepLink
         _store = State(initialValue: TaskStore(api: auth.api, onUnauthorized: { [weak auth] in auth?.forget() }))
     }
 
@@ -71,6 +74,11 @@ struct InboxView: View {
         }
         .task { await store.refresh(.inbox) }
         .task { user = try? await auth.api.user() }
+        // The tasks may have changed in the widget or on the web meanwhile
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { Task { await store.refresh(.inbox) } }
+        }
+        .onChange(of: deepLink, initial: true) { _, link in open(link) }
     }
 
     @ViewBuilder private var footer: some View {
@@ -128,6 +136,19 @@ struct InboxView: View {
             isAdding = false
         } else {
             Task { await store.add(name: name) }
+        }
+    }
+
+    private func open(_ link: DeepLink?) {
+        guard let link else { return }
+        deepLink = nil
+        switch link {
+        case .newTask:
+            selected = nil
+            isAdding = true
+        case .task(let id):
+            isAdding = false
+            selected = store.task(id)
         }
     }
 

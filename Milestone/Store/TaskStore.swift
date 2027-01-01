@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import WidgetKit
 
 /// The tasks the user sees. Every change shows at once and is rolled back if the back end does not accept it.
 @Observable
@@ -50,8 +51,9 @@ final class TaskStore {
         }
     }
 
+    /// Shared with the widget, which shows the first tasks
     static var defaultCacheURL: URL {
-        URL.cachesDirectory.appending(path: "inbox.json")
+        SharedWithWidget.inboxURL ?? URL.cachesDirectory.appending(path: "inbox.json")
     }
 
     func list(_ type: TaskListType) -> List {
@@ -223,6 +225,7 @@ final class TaskStore {
         closed = List()
         undoable = nil
         if let cacheURL { try? FileManager.default.removeItem(at: cacheURL) }
+        WidgetCenter.shared.reloadTimelines(ofKind: SharedWithWidget.tasksWidgetKind)
     }
 
     // MARK: - Plumbing
@@ -262,7 +265,10 @@ final class TaskStore {
         guard let cacheURL else { return }
         let cached = List(tasks: Array(inbox.tasks.filter { !$0.isDraft }.prefix(Self.pageSize)), total: inbox.total)
         let data = try? JSON.encoder.encode(cached)
-        Task.detached(priority: .utility) { try? data?.write(to: cacheURL, options: .atomic) }
+        Task.detached(priority: .utility) {
+            try? data?.write(to: cacheURL, options: .atomic)
+            WidgetCenter.shared.reloadTimelines(ofKind: SharedWithWidget.tasksWidgetKind)
+        }
     }
 
     private func handle(_ error: Error) {

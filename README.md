@@ -24,7 +24,7 @@ The app talks to the production back end. To use a local one, set `MILESTONE_API
 1. Connect the iPhone with a cable once, unlock it and tap Trust.
 2. Open Device Hub (Window → Device Hub in Xcode 27, it replaced Devices and Simulators), select the iPhone and enable connecting via network, so the cable is not needed any more.
 3. On the iPhone enable Settings → Privacy & Security → Developer Mode (it shows up after Xcode prepares the device). The iOS version must be supported by the installed Xcode.
-4. Add your Apple ID in Xcode → Settings → Apple Accounts. In the `Milestone` target, Signing & Capabilities, choose your Personal Team. If the bundle ID is taken, change it to something unique.
+4. Add your Apple ID in Xcode → Settings → Apple Accounts. In the `Milestone` target, Signing & Capabilities, choose your Personal Team, do the same for the `MilestoneWidget` target. If the bundle ID is taken, change it to something unique (the widget's ID must start with the app's one, and the App Group and the Keychain group in `*.entitlements` must be changed too).
 5. Select the iPhone as the run destination and run the app.
 6. On the iPhone allow the developer in Settings → General → VPN & Device Management.
 
@@ -43,3 +43,4 @@ An app signed with a free Apple ID works for 7 days, then install it again.
 - Logging in: "Try without logging in" creates a temporary user, GitHub login goes through `ASWebAuthenticationSession`. The back end passes the token as `motive://login?token=…`, the app keeps it in the Keychain and sends it in the `Authorization` cookie.
 - Changes show at once and are rolled back if the back end does not accept them.
 - The first page of the inbox is cached on disk, so the app shows the tasks right away when it starts.
+- The widget (`MilestoneWidget`) shows the first tasks and closes them with an App Intent. It reads the cached tasks from the App Group `group.com.yaskovdev.milestone` and the token from the shared Keychain group, the code both targets need is in `Shared`. The app reloads the widget after every change, and opens on `milestone://new-task` (the "+" in the widget) and `milestone://task/<id>`.
