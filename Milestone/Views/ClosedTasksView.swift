@@ -6,24 +6,25 @@ struct ClosedTasksView: View {
 
     var body: some View {
         List {
-            Section {
-                ForEach(store.closed.tasks) { task in
-                    TaskRow(task: task) { Task { await store.reopen(task) } } open: { selected = task }
-                        .swipeActions(edge: .trailing) {
-                            Button(role: .destructive) { Task { await store.delete(task) } } label: { Label("Delete", systemImage: "trash") }
-                        }
-                        .onAppear { if task.id == store.closed.tasks.last?.id { Task { await store.loadMore(.closed) } } }
-                }
-            } footer: {
+            ForEach(store.closed.tasks) { task in
+                TaskRow(task: task) { Task { await store.reopen(task) } } open: { selected = task }
+                    .swipeActions(edge: .trailing) {
+                        Button(role: .destructive) { Task { await store.delete(task) } } label: { Label("Delete", systemImage: "trash") }
+                    }
+                    .onAppear { if task.id == store.closed.tasks.last?.id { Task { await store.loadMore(.closed) } } }
+                    .card()
+            }
+
+            Group {
                 if store.loading.contains(.closed) {
                     HStack { Spacer(); ProgressView(); Spacer() }
                 } else if store.closed.total > 0 {
                     Text("\(store.closed.total) tasks")
                 }
             }
+            .cardListFooter()
         }
-        .listRowSpacing(8)
-        .listSectionSpacing(.compact)
+        .cardList()
         .overlay {
             if store.closed.tasks.isEmpty && store.closed.isFresh {
                 ContentUnavailableView("No tasks!", systemImage: "tray")

@@ -29,7 +29,7 @@ final class MilestoneUITests: XCTestCase {
         XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 3))
         newTask.tap()
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 3))
-        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 5, dy: task.frame.midY)).tap()
+        app.staticTexts.matching(NSPredicate(format: "label ENDSWITH %@", " tasks")).firstMatch.tap()
         XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 3))
         XCTAssertFalse(app.navigationBars.buttons["Done"].exists)
         newTask.tap()

@@ -88,3 +88,53 @@ struct CompactLabelStyle: LabelStyle {
 extension LabelStyle where Self == CompactLabelStyle {
     static var compact: CompactLabelStyle { CompactLabelStyle() }
 }
+
+/// Cards in a plain list: the inset grouped style changes the width of a row while it is dragged,
+/// the text wraps anew and the neighbors jump, so the card is drawn as the row background instead.
+nonisolated enum Card {
+    static let margin: CGFloat = 16
+    static let gap: CGFloat = 8
+    static let padding = EdgeInsets(top: 11, leading: 20, bottom: 11, trailing: 20)
+}
+
+extension View {
+    func card() -> some View {
+        listRowInsets(EdgeInsets(
+            top: Card.gap / 2 + Card.padding.top,
+            leading: Card.margin + Card.padding.leading,
+            bottom: Card.gap / 2 + Card.padding.bottom,
+            trailing: Card.margin + Card.padding.trailing
+        ))
+        .listRowSeparator(.hidden)
+        .contentShape(.dragPreview, CardShape())
+        .listRowBackground(
+            RoundedRectangle(cornerRadius: 26, style: .continuous)
+                .fill(Color(.secondarySystemGroupedBackground))
+                .padding(.horizontal, Card.margin)
+                .padding(.vertical, Card.gap / 2)
+        )
+    }
+
+    /// A row under the cards, like a section footer, but not sticky as the footers of a plain list
+    func cardListFooter() -> some View {
+        font(.footnote)
+            .foregroundStyle(.secondary)
+            .listRowInsets(EdgeInsets(top: 4, leading: Card.margin + Card.padding.leading, bottom: 8, trailing: Card.margin))
+            .listRowSeparator(.hidden)
+            .listRowBackground(Color.clear)
+    }
+
+    func cardList() -> some View {
+        listStyle(.plain)
+            .scrollContentBackground(.hidden)
+            .background(Color(.systemGroupedBackground))
+    }
+}
+
+/// The card around the row content, so that a lifted row looks like the card and not like a full-width strip.
+private nonisolated struct CardShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        let card = rect.insetBy(dx: -Card.padding.leading, dy: -Card.padding.top)
+        return RoundedRectangle(cornerRadius: 26, style: .continuous).path(in: card)
+    }
+}

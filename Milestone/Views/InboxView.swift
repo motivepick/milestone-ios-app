@@ -16,9 +16,8 @@ struct InboxView: View {
     var body: some View {
         NavigationStack {
             List {
-                Section {
-                    NewTaskField(placeholder: String(localized: "What should I not forget?"), text: $newTask, isFocused: $isAdding, onReturn: add)
-                }
+                NewTaskField(placeholder: String(localized: "What should I not forget?"), text: $newTask, isFocused: $isAdding, onReturn: add)
+                    .card()
 
                 Section {
                     ForEach(store.inbox.tasks) { task in
@@ -34,15 +33,15 @@ struct InboxView: View {
                                 Button(role: .destructive) { Task { await store.delete(task) } } label: { Label("Delete", systemImage: "trash") }
                             }
                             .onAppear { if task.id == store.inbox.tasks.last?.id { Task { await store.loadMore(.inbox) } } }
+                            .card()
                     }
                     .onMove { source, destination in Task { await store.move(.inbox, from: source, to: destination) } }
-                } footer: {
-                    footer
                 }
+
+                footer
+                    .cardListFooter()
             }
-            .listStyle(.insetGrouped)
-            .listRowSpacing(8)
-            .listSectionSpacing(.compact)
+            .cardList()
             .scrollDismissesKeyboard(.immediately)
             .overlay { emptyState }
             .refreshable { await store.refresh(.inbox) }
