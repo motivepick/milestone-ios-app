@@ -17,9 +17,12 @@ struct InboxView: View {
         NavigationStack {
             List {
                 Section {
-                    TextField("What should I not forget?", text: $newTask)
+                    // A multiline field keeps the keyboard on Return, a single line one hides and reopens it
+                    TextField("What should I not forget?", text: $newTask, axis: .vertical)
                         .focused($isAdding)
-                        .onSubmit(add)
+                        .onChange(of: newTask) { _, text in
+                            if text.contains(where: \.isNewline) { add() }
+                        }
                         .accessibilityIdentifier("newTask")
                 }
 
@@ -129,11 +132,15 @@ struct InboxView: View {
         }
     }
 
+    /// Return adds the task and keeps the keyboard for the next one, on an empty field it hides the keyboard
     private func add() {
-        let name = newTask
+        let name = newTask.filter { !$0.isNewline }.trimmingCharacters(in: .whitespaces)
         newTask = ""
-        isAdding = true
-        Task { await store.add(name: name) }
+        if name.isEmpty {
+            isAdding = false
+        } else {
+            Task { await store.add(name: name) }
+        }
     }
 
     private func close(_ task: TaskItem) {

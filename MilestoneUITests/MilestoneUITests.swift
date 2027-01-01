@@ -23,6 +23,18 @@ final class MilestoneUITests: XCTestCase {
         let task = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch
         XCTAssertTrue(task.waitForExistence(timeout: 5))
 
+        // The keyboard stays for the next task, Return on the empty field or a tap outside of it hides the keyboard
+        XCTAssertTrue(app.keyboards.firstMatch.exists)
+        newTask.typeText("\n")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 3))
+        newTask.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 3))
+        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 5, dy: task.frame.midY)).tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 3))
+        XCTAssertFalse(app.navigationBars.buttons["Done"].exists)
+        newTask.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 3))
+
         task.tap()
         app.buttons["Tomorrow"].tap()
         let note = app.textFields["taskDescription"]
