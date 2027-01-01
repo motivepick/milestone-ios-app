@@ -37,6 +37,13 @@ final class MilestoneUITests: XCTestCase {
 
         task.tap()
         app.buttons["Tomorrow"].tap()
+        // The calendar opens only on demand, so Delete stays in sight
+        XCTAssertFalse(app.datePickers.firstMatch.exists)
+        XCTAssertTrue(app.buttons["Delete"].isHittable)
+        app.buttons["Pick a date"].tap()
+        XCTAssertTrue(app.datePickers.firstMatch.waitForExistence(timeout: 3))
+        app.buttons["Pick a date"].tap()
+        XCTAssertTrue(app.datePickers.firstMatch.waitForNonExistence(timeout: 3))
         let note = app.textFields["taskDescription"]
         note.tap()
         note.typeText("2 liters")

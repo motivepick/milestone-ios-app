@@ -37,8 +37,8 @@ struct TaskDetailView: View {
 
                 Section("Due date") {
                     dueDateButtons
-                    // Without a due date the calendar would highlight today as if it was picked
-                    if task?.dueDate != nil || pickingDate {
+                    // The calendar takes most of the screen, so it opens only on demand
+                    if pickingDate {
                         DatePicker("Due date", selection: pickedDate, displayedComponents: .date)
                             .datePickerStyle(.graphical)
                             .labelsHidden()
@@ -87,15 +87,21 @@ struct TaskDetailView: View {
         return FlowLayout(spacing: 8) {
             ForEach(options.indices, id: \.self) { index in
                 let (title, date) = options[index]
-                chip(title, isSelected: !pickingDate && isSameDay(dueDate, date)) {
+                chip(Text(title), isSelected: isSameDay(dueDate, date)) {
                     pickingDate = false
                     setDueDate(date)
                 }
             }
-            chip("Pick a date", isSelected: pickingDate || dueDate != nil && !isQuickDate) {
-                pickingDate = true
+            if let dueDate, !isQuickDate {
+                chip(Text(dueDate, format: .dateTime.day().month().year(yearIfOtherThanCurrent(dueDate))), isSelected: true) {
+                    withAnimation { pickingDate.toggle() }
+                }
+            } else {
+                chip(Text("Pick a date"), isSelected: false) {
+                    withAnimation { pickingDate.toggle() }
+                }
             }
-            chip("No date", isSelected: !pickingDate && dueDate == nil) {
+            chip(Text("No date"), isSelected: dueDate == nil) {
                 pickingDate = false
                 setDueDate(nil)
             }
@@ -103,9 +109,14 @@ struct TaskDetailView: View {
         .listRowInsets(EdgeInsets(top: 10, leading: 16, bottom: 10, trailing: 16))
     }
 
-    private func chip(_ title: LocalizedStringKey, isSelected: Bool, action: @escaping () -> Void) -> some View {
+    private func yearIfOtherThanCurrent(_ date: Date) -> Date.FormatStyle.Symbol.Year {
+        let calendar = DueDates.calendar()
+        return calendar.component(.year, from: date) == calendar.component(.year, from: .now) ? .omitted : .defaultDigits
+    }
+
+    private func chip(_ title: Text, isSelected: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Text(title)
+            title
                 .font(.subheadline)
                 .padding(.horizontal, 12)
                 .padding(.vertical, 6)
