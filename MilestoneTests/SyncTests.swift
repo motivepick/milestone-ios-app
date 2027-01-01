@@ -195,6 +195,42 @@ struct SyncEngineTests {
         #expect(try local.all().isEmpty)
         #expect(local.accountId == "2")
     }
+
+    @Test func aCommandWhoseResponseIsLostIsSentAgainAsItWas() async throws {
+        let backEnd = FakeBackEnd()
+        let (api, _) = StubProtocol.api { request in
+            let first = backEnd.commands.isEmpty
+            let response = backEnd.handle(request)
+            return first && request.httpMethod == "POST" ? (503, [:], "") : response
+        }
+        let local = try memory()
+        _ = try local.make(TaskChange(name: "Milk"), to: UUID(), among: [])
+        let engine = SyncEngine(api: api, tasks: local)
+
+        await #expect(throws: (any Error).self) { try await engine.sync() }
+        #expect(local.hasPending)
+        try await engine.sync()
+
+        #expect(!local.hasPending)
+        #expect(backEnd.commands.count == 2)
+        #expect(backEnd.commands[0].commandId == backEnd.commands[1].commandId)
+    }
+
+    @Test func aChangeMadeWhileTheChangesAreBeingSentIsSentToo() async throws {
+        let backEnd = FakeBackEnd()
+        let local = try memory()
+        let id = UUID()
+        let (api, _) = StubProtocol.api { request in
+            if request.httpMethod == "POST" && backEnd.commands.isEmpty { _ = try! local.make(TaskChange(name: "Oat milk"), to: id, among: []) }
+            return backEnd.handle(request)
+        }
+        _ = try local.make(TaskChange(name: "Milk"), to: id, among: [])
+
+        try await SyncEngine(api: api, tasks: local).sync()
+
+        #expect(backEnd.commands.map(\.changes) == [TaskChange(name: "Milk"), TaskChange(name: "Oat milk")])
+        #expect(!local.hasPending)
+    }
 }
 
 struct TaskStoreTests {
