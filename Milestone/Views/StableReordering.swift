@@ -48,8 +48,6 @@ final class StableReorderingDropDelegate: NSObject, UICollectionViewDropDelegate
     nonisolated(unsafe) private weak var original: (any UICollectionViewDropDelegate)?
     private var session: ObjectIdentifier?
     private var dragged: IndexPath?
-    /// Where the collection view currently shows the dragged row
-    private var placeholder: IndexPath?
     private var isHolding = false
 
     init(original: any UICollectionViewDropDelegate) {
@@ -69,17 +67,15 @@ final class StableReorderingDropDelegate: NSObject, UICollectionViewDropDelegate
             // The drag starts over the dragged row
             self.session = ObjectIdentifier(session)
             dragged = destination
-            placeholder = destination
         }
         isHolding = shouldHold(collectionView, at: session.location(in: collectionView), over: destination)
         if isHolding { return UICollectionViewDropProposal(operation: .move, intent: .unspecified) }
-        if let destination, destination != dragged { placeholder = destination }
         return original?.collectionView?(collectionView, dropSessionDidUpdate: session, withDestinationIndexPath: destination)
             ?? UICollectionViewDropProposal(operation: .cancel)
     }
 
     func collectionView(_ collectionView: UICollectionView, performDropWith coordinator: any UICollectionViewDropCoordinator) {
-        let coordinator = isHolding ? RedirectedDropCoordinator(coordinator, to: placeholder) : coordinator
+        let coordinator = isHolding ? RedirectedDropCoordinator(coordinator, to: shownIndexPath(collectionView)) : coordinator
         original?.collectionView(collectionView, performDropWith: coordinator)
         reset()
     }
@@ -89,11 +85,29 @@ final class StableReorderingDropDelegate: NSObject, UICollectionViewDropDelegate
         reset()
     }
 
+    /// The destination is the row under the finger, and the frames stay keyed by the index paths the rows had when the drag started,
+    /// so the frame of the dragged row is where the collection view currently shows it, even after it moved.
     private func shouldHold(_ collectionView: UICollectionView, at location: CGPoint, over destination: IndexPath?) -> Bool {
-        guard let destination, let dragged, destination != dragged, destination != placeholder, destination.section == dragged.section,
-              let target = collectionView.layoutAttributesForItem(at: destination)?.frame,
-              let current = collectionView.layoutAttributesForItem(at: dragged)?.frame else { return false }
-        return !Self.moveKeepsTheFingerOverTheRow(at: location.y, dragged: current, target: target)
+        guard let dragged else { return false }
+        return Self.shouldHold(at: location.y, dragged: dragged, over: destination) { collectionView.layoutAttributesForItem(at: $0)?.frame }
+    }
+
+    nonisolated static func shouldHold(at y: CGFloat, dragged: IndexPath, over destination: IndexPath?, frame: (IndexPath) -> CGRect?) -> Bool {
+        guard let destination, destination != dragged, destination.section == dragged.section,
+              let target = frame(destination), let current = frame(dragged) else { return false }
+        return !moveKeepsTheFingerOverTheRow(at: y, dragged: current, target: target)
+    }
+
+    private func shownIndexPath(_ collectionView: UICollectionView) -> IndexPath? {
+        guard let dragged, let shown = collectionView.layoutAttributesForItem(at: dragged)?.frame else { return nil }
+        let others = (0..<collectionView.numberOfItems(inSection: dragged.section)).filter { $0 != dragged.item }
+            .compactMap { collectionView.layoutAttributesForItem(at: IndexPath(item: $0, section: dragged.section))?.frame }
+        return IndexPath(item: Self.shownIndex(of: shown, among: others), section: dragged.section)
+    }
+
+    /// The index the dragged row takes when dropped where it is shown, among the other rows of its section.
+    nonisolated static func shownIndex(of dragged: CGRect, among others: [CGRect]) -> Int {
+        others.filter { $0.minY < dragged.minY }.count
     }
 
     /// After the move the dragged row takes the edge of the target row that is closer to it.
@@ -105,7 +119,6 @@ final class StableReorderingDropDelegate: NSObject, UICollectionViewDropDelegate
     private func reset() {
         session = nil
         dragged = nil
-        placeholder = nil
         isHolding = false
     }
 }
