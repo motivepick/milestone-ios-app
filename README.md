@@ -22,13 +22,21 @@ The app talks to the production back end. To use a local one, set `MILESTONE_API
 ## Install on your iPhone with a free Apple ID
 
 1. Connect the iPhone with a cable once, unlock it and tap Trust.
-2. In Xcode choose Window → Devices and Simulators, select the iPhone and check Connect via network, so the cable is not needed any more.
-3. On the iPhone enable Settings → Privacy & Security → Developer Mode (it shows up after Xcode prepares the device).
-4. In the `Milestone` target, Signing & Capabilities, choose your Personal Team. If the bundle ID is taken, change it to something unique.
+2. Open Device Hub (Window → Device Hub in Xcode 27, it replaced Devices and Simulators), select the iPhone and enable connecting via network, so the cable is not needed any more.
+3. On the iPhone enable Settings → Privacy & Security → Developer Mode (it shows up after Xcode prepares the device). The iOS version must be supported by the installed Xcode.
+4. Add your Apple ID in Xcode → Settings → Apple Accounts. In the `Milestone` target, Signing & Capabilities, choose your Personal Team. If the bundle ID is taken, change it to something unique.
 5. Select the iPhone as the run destination and run the app.
 6. On the iPhone allow the developer in Settings → General → VPN & Device Management.
 
-An app signed with a free Apple ID works for 7 days, then run it from Xcode again.
+From the command line (find the device ID with `xcrun devicectl list devices`):
+
+```sh
+xcodebuild -project Milestone.xcodeproj -scheme Milestone -destination 'platform=iOS,name=<iPhone name>' \
+  -derivedDataPath build -allowProvisioningUpdates build
+xcrun devicectl device install app --device <device ID> build/Build/Products/Debug-iphoneos/Milestone.app
+```
+
+An app signed with a free Apple ID works for 7 days, then install it again.
 
 ## How it works
 
