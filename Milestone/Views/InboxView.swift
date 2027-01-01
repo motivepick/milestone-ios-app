@@ -41,6 +41,8 @@ struct InboxView: View {
                             }
                             .swipeActions(edge: .trailing) {
                                 Button(role: .destructive) { Task { await store.delete(task) } } label: { Label("Delete", systemImage: "trash") }
+                                Button { Task { await store.move(task, to: .later) } } label: { Label("Later", systemImage: "moon.zzz") }
+                                    .tint(.indigo)
                             }
                             .onAppear { if task.id == store.inbox.tasks.last?.id { Task { await store.loadMore(.inbox) } } }
                             .card()
@@ -60,9 +62,7 @@ struct InboxView: View {
             .sheet(item: $selected) { task in
                 TaskDetailView(store: store, taskId: task.id)
             }
-            .safeAreaInset(edge: .bottom) { undoToast }
-            .animation(.default, value: store.justClosed)
-            .sensoryFeedback(.success, trigger: store.justClosed) { _, closed in closed != nil }
+            .undoToast(store)
             .alert("Could not save the change", isPresented: Binding(get: { store.error != nil }, set: { if !$0 { store.error = nil } })) {
                 Button("OK", role: .cancel) {}
             } message: {
@@ -92,9 +92,14 @@ struct InboxView: View {
         ToolbarItem(placement: .topBarTrailing) {
             Menu {
                 NavigationLink {
+                    LaterTasksView(store: store)
+                } label: {
+                    Label("Later", systemImage: "moon.zzz")
+                }
+                NavigationLink {
                     ClosedTasksView(store: store)
                 } label: {
-                    Label("Show closed", systemImage: "checkmark.circle")
+                    Label("Closed", systemImage: "checkmark.circle")
                 }
                 Button(role: user?.temporary == true ? .destructive : nil) {
                     Task {
@@ -112,26 +117,6 @@ struct InboxView: View {
                 Image(systemName: "ellipsis.circle")
             }
             .accessibilityIdentifier("menu")
-        }
-    }
-
-    @ViewBuilder private var undoToast: some View {
-        if let closed = store.justClosed {
-            HStack {
-                Text("Task completed")
-                    .lineLimit(1)
-                Spacer()
-                Button("Undo") { Task { await store.undoClosing() } }
-                    .bold()
-            }
-            .padding()
-            .background(.regularMaterial, in: .rect(cornerRadius: 14))
-            .padding(.horizontal)
-            .transition(.move(edge: .bottom).combined(with: .opacity))
-            .task(id: closed.id) {
-                try? await Task.sleep(for: .seconds(5))
-                if !Task.isCancelled { withAnimation { store.dismissUndo() } }
-            }
         }
     }
 

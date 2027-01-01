@@ -71,7 +71,7 @@ struct TaskStoreTests {
         #expect(store.inbox.tasks.map(\.id) == [1, 2, 3])
         #expect(store.inbox.total == 3)
         #expect(store.closed.tasks.isEmpty)
-        #expect(store.justClosed == nil)
+        #expect(store.undoable == nil)
         #expect(store.error != nil)
     }
 
@@ -81,11 +81,42 @@ struct TaskStoreTests {
         }
         await store.refresh(.inbox)
         await store.close(store.inbox.tasks[1])
-        #expect(store.justClosed?.id == 2)
-        await store.undoClosing()
+        #expect(store.undoable?.task.id == 2)
+        await store.undo()
         #expect(store.inbox.tasks.map(\.id) == [2, 1])
-        #expect(store.justClosed == nil)
+        #expect(store.undoable == nil)
         #expect(requests().map { $0.url!.path() }.suffix(2) == ["/api/tasks/2/closing", "/api/tasks/2/reopen"])
+    }
+
+    @Test func aTaskPutOffForLaterLeavesTheInboxAndComesBackOnUndo() async {
+        let (store, requests) = Self.store { request in
+            request.httpMethod == "POST" ? (200, [:], "") : (200, [:], Self.page(request.url!.path().hasSuffix("LATER") ? [5] : [1, 2, 3]))
+        }
+        await store.refresh(.inbox)
+        await store.refresh(.later)
+        await store.move(store.inbox.tasks[1], to: .later)
+        #expect(store.inbox.tasks.map(\.id) == [1, 3])
+        #expect(store.later.tasks.map(\.id) == [2, 5])
+        #expect((store.inbox.total, store.later.total) == (2, 2))
+        #expect([#""sourceListId":"INBOX""#, #""taskId":2"#, #""destinationListId":"LATER""#, #""destinationIndex":0"#].allSatisfy { requests().last?.bodyString.contains($0) == true })
+
+        await store.undo()
+        #expect(store.inbox.tasks.map(\.id) == [1, 2, 3])
+        #expect(store.later.tasks.map(\.id) == [5])
+        #expect(store.undoable == nil)
+        #expect([#""sourceListId":"LATER""#, #""taskId":2"#, #""destinationListId":"INBOX""#, #""destinationIndex":1"#].allSatisfy { requests().last?.bodyString.contains($0) == true })
+    }
+
+    @Test func aTaskClosedFromLaterIsRestoredThereIfTheBackEndFails() async {
+        let (store, _) = Self.store { request in
+            request.httpMethod == "PUT" ? (500, [:], "") : (200, [:], Self.page(request.url!.path().hasSuffix("LATER") ? [5, 6] : [1]))
+        }
+        await store.refresh(.inbox)
+        await store.refresh(.later)
+        await store.close(store.later.tasks[1])
+        #expect(store.later.tasks.map(\.id) == [5, 6])
+        #expect(store.inbox.tasks.map(\.id) == [1])
+        #expect(store.closed.tasks.isEmpty)
     }
 
     @Test(arguments: [(0, 3, 2), (2, 0, 0), (1, 3, 2)])

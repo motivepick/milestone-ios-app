@@ -15,13 +15,24 @@ final class TaskStore {
         enum CodingKeys: CodingKey { case tasks, total }
     }
 
+    /// The last change the user may still undo
+    struct Undoable: Equatable {
+        enum Kind: Equatable {
+            case closed
+            case moved(from: TaskListType, index: Int, to: TaskListType)
+        }
+
+        let task: TaskItem
+        let kind: Kind
+    }
+
     static let pageSize = 40
 
     private(set) var inbox = List()
+    private(set) var later = List()
     private(set) var closed = List()
     private(set) var loading: Set<TaskListType> = []
-    /// The last closed task, while the user may still undo closing it
-    private(set) var justClosed: TaskItem?
+    private(set) var undoable: Undoable?
     var error: String?
 
     @ObservationIgnored private let api: APIClient
@@ -44,11 +55,20 @@ final class TaskStore {
     }
 
     func list(_ type: TaskListType) -> List {
-        type == .inbox ? inbox : closed
+        switch type {
+        case .inbox: inbox
+        case .later: later
+        case .closed: closed
+        }
     }
 
     func task(_ id: Int) -> TaskItem? {
-        inbox.tasks.first { $0.id == id } ?? closed.tasks.first { $0.id == id }
+        [inbox, later, closed].lazy.compactMap { $0.tasks.first { $0.id == id } }.first
+    }
+
+    /// The open list the task is in
+    func openList(of id: Int) -> TaskListType? {
+        [TaskListType.inbox, .later].first { list($0).tasks.contains { $0.id == id } }
     }
 
     // MARK: - Loading
@@ -100,23 +120,23 @@ final class TaskStore {
     }
 
     func close(_ task: TaskItem) async {
-        guard !task.isDraft, let index = inbox.tasks.firstIndex(where: { $0.id == task.id }) else { return }
+        guard !task.isDraft, let source = openList(of: task.id), let index = list(source).tasks.firstIndex(where: { $0.id == task.id }) else { return }
         let closedTask = TaskItem(id: task.id, name: task.name, description: task.description, dueDate: task.dueDate, closed: true, closingDate: .now)
-        update(.inbox) { $0.tasks.remove(at: index); $0.total -= 1 }
+        update(source) { $0.tasks.remove(at: index); $0.total -= 1 }
         update(.closed) { $0.tasks.insert(closedTask, at: 0); $0.total += 1 }
-        justClosed = closedTask
+        undoable = Undoable(task: closedTask, kind: .closed)
         await change(undo: {
             $0.update(.closed) { $0.tasks.removeAll { $0.id == task.id }; $0.total -= 1 }
-            $0.update(.inbox) { $0.tasks.insert(task, at: min(index, $0.tasks.count)); $0.total += 1 }
-            if $0.justClosed?.id == task.id { $0.justClosed = nil }
+            $0.update(source) { $0.tasks.insert(task, at: min(index, $0.tasks.count)); $0.total += 1 }
+            if $0.undoable?.task.id == task.id { $0.undoable = nil }
         }) {
             try await $0.close(task.id)
         }
     }
 
-    /// The back end puts a reopened task on top of the inbox.
+    /// The back end puts a reopened task on top of the inbox, even if it was closed from the later tasks.
     func reopen(_ task: TaskItem) async {
-        if justClosed?.id == task.id { justClosed = nil }
+        if undoable?.task.id == task.id { undoable = nil }
         let index = closed.tasks.firstIndex { $0.id == task.id }
         let open = TaskItem(id: task.id, name: task.name, description: task.description, dueDate: task.dueDate, closed: false)
         update(.closed) { $0.tasks.removeAll { $0.id == task.id }; $0.total -= 1 }
@@ -129,16 +149,39 @@ final class TaskStore {
         }
     }
 
-    func undoClosing() async {
-        guard let task = justClosed else { return }
-        await reopen(task)
+    func undo() async {
+        guard let undoable else { return }
+        switch undoable.kind {
+        case .closed:
+            await reopen(undoable.task)
+        case let .moved(from, index, _):
+            self.undoable = nil
+            await move(undoable.task, to: from, at: index, undoable: false)
+        }
     }
 
-    func dismissUndo() { justClosed = nil }
+    func dismissUndo() { undoable = nil }
+
+    /// Moves the task between the open lists, on top of the other list unless the index is given.
+    func move(_ task: TaskItem, to destination: TaskListType, at index: Int = 0, undoable: Bool = true) async {
+        guard !task.isDraft, destination != .closed, let source = openList(of: task.id), source != destination,
+              let from = list(source).tasks.firstIndex(where: { $0.id == task.id }) else { return }
+        let to = min(index, list(destination).tasks.count)
+        update(source) { $0.tasks.remove(at: from); $0.total -= 1 }
+        update(destination) { $0.tasks.insert(task, at: to); $0.total += 1 }
+        if undoable { self.undoable = Undoable(task: task, kind: .moved(from: source, index: from, to: destination)) }
+        await change(undo: {
+            $0.update(destination) { $0.tasks.removeAll { $0.id == task.id }; $0.total -= 1 }
+            $0.update(source) { $0.tasks.insert(task, at: min(from, $0.tasks.count)); $0.total += 1 }
+            if $0.undoable?.task.id == task.id { $0.undoable = nil }
+        }) {
+            try await $0.move(TaskPositionChange(sourceListId: source.rawValue, taskId: task.id, destinationListId: destination.rawValue, destinationIndex: to))
+        }
+    }
 
     func delete(_ task: TaskItem) async {
         guard !task.isDraft else { return }
-        let type: TaskListType = task.closed ? .closed : .inbox
+        let type: TaskListType = task.closed ? .closed : openList(of: task.id) ?? .inbox
         guard let index = list(type).tasks.firstIndex(where: { $0.id == task.id }) else { return }
         update(type) { $0.tasks.remove(at: index); $0.total -= 1 }
         await change(undo: { $0.update(type) { $0.tasks.insert(task, at: min(index, $0.tasks.count)); $0.total += 1 } }) {
@@ -176,8 +219,9 @@ final class TaskStore {
     /// Forgets the tasks of the user who logs out.
     func clear() {
         inbox = List()
+        later = List()
         closed = List()
-        justClosed = nil
+        undoable = nil
         if let cacheURL { try? FileManager.default.removeItem(at: cacheURL) }
     }
 
@@ -195,7 +239,7 @@ final class TaskStore {
     }
 
     private func replace(_ id: Int, with task: TaskItem) {
-        for type in [TaskListType.inbox, .closed] {
+        for type in [TaskListType.inbox, .later, .closed] {
             update(type) { list in
                 if let index = list.tasks.firstIndex(where: { $0.id == id }) { list.tasks[index] = task }
             }
@@ -207,6 +251,8 @@ final class TaskStore {
         case .inbox:
             change(&inbox)
             save()
+        case .later:
+            change(&later)
         case .closed:
             change(&closed)
         }

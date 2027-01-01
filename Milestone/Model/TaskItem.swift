@@ -49,6 +49,8 @@ nonisolated enum ClosingDays {
 
 nonisolated enum TaskListType: String, Codable, Sendable {
     case inbox = "INBOX"
+    /// The open tasks that are not needed any time soon, they stay out of sight until the user looks for them
+    case later = "LATER"
     case closed = "CLOSED"
 }
 

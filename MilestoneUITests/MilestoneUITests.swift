@@ -75,10 +75,27 @@ final class MilestoneUITests: XCTestCase {
         app.swipeDown()
         XCTAssertTrue(task.waitForExistence(timeout: 10))
 
+        // A task put off for later leaves the tasks until it is brought back
+        task.tap()
+        app.buttons["Put off for later"].tap()
+        XCTAssertTrue(app.staticTexts["Moved to later"].waitForExistence(timeout: 5))
+        XCTAssertTrue(task.waitForNonExistence(timeout: 3))
+        app.buttons["menu"].tap()
+        app.buttons["Later"].tap()
+        XCTAssertTrue(task.waitForExistence(timeout: 10))
+        let screenshot = XCTAttachment(screenshot: app.screenshot())
+        screenshot.lifetime = .keepAlways
+        add(screenshot)
+        task.swipeLeft()
+        app.buttons["To tasks"].tap()
+        XCTAssertTrue(task.waitForNonExistence(timeout: 3))
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(task.waitForExistence(timeout: 5))
+
         // The closed tasks are grouped by the day the back end closed them
         app.cells.containing(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch.buttons["Done"].tap()
         app.buttons["menu"].tap()
-        app.buttons["Show closed"].tap()
+        app.buttons["Closed"].tap()
         app.swipeDown()
         XCTAssertTrue(task.waitForExistence(timeout: 10))
         XCTAssertTrue(app.staticTexts["Today"].exists)

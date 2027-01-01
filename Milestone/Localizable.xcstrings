@@ -163,6 +163,16 @@
         }
       }
     },
+    "Later": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Потом"
+          }
+        }
+      }
+    },
     "Log in with GitHub": {
       "localizations": {
         "ru": {
@@ -179,6 +189,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "Выйти"
+          }
+        }
+      }
+    },
+    "Move to tasks": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вернуть в задачи"
+          }
+        }
+      }
+    },
+    "Moved to later": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отложено на потом"
+          }
+        }
+      }
+    },
+    "Moved to tasks": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Возвращено в задачи"
           }
         }
       }
@@ -209,6 +249,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Задач нет!"
+          }
+        }
+      }
+    },
+    "Nothing for later": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пока ничего"
           }
         }
       }
@@ -253,6 +303,16 @@
         }
       }
     },
+    "Put off for later": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отложить на потом"
+          }
+        }
+      }
+    },
     "Reopen": {
       "localizations": {
         "ru": {
@@ -273,12 +333,12 @@
         }
       }
     },
-    "Show closed": {
+    "Swipe a task to the left to put it off": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Показать закрытые"
+            "value": "Смахните задачу влево, чтобы отложить её на потом"
           }
         }
       }
@@ -339,6 +399,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Сервер ответил кодом %lld"
+          }
+        }
+      }
+    },
+    "To tasks": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В задачи"
           }
         }
       }

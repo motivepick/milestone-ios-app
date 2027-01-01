@@ -45,6 +45,23 @@ struct TaskDetailView: View {
                     }
                 }
 
+                if let list = store.openList(of: taskId) {
+                    Section {
+                        Button {
+                            guard let task else { return }
+                            dismiss()
+                            Task { await store.move(task, to: list == .inbox ? .later : .inbox) }
+                        } label: {
+                            if list == .inbox {
+                                Label("Put off for later", systemImage: "moon.zzz")
+                            } else {
+                                Label("Move to tasks", systemImage: "tray.and.arrow.up")
+                            }
+                        }
+                        .frame(maxWidth: .infinity)
+                    }
+                }
+
                 Section {
                     Button("Delete", role: .destructive) { confirmingDelete = true }
                         .frame(maxWidth: .infinity)
