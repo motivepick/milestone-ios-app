@@ -17,6 +17,7 @@ struct InboxView: View {
         NavigationStack {
             List {
                 NewTaskField(placeholder: String(localized: "What should I not forget?"), text: $newTask, isFocused: $isAdding, onReturn: add)
+                    .stableListReordering()
                     .card()
 
                 Section {
