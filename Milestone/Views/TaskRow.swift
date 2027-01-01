@@ -5,12 +5,16 @@ struct TaskRow: View {
     let toggle: () -> Void
     let open: () -> Void
 
+    /// The width of the circle, so that the marks of other rows take the same place
+    static let markWidth: CGFloat = 26
+
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
             Button(action: toggle) {
                 Image(systemName: task.closed ? "checkmark.circle.fill" : "circle")
                     .font(.title2)
                     .foregroundStyle(task.closed ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+                    .frame(width: Self.markWidth)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.borderless)

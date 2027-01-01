@@ -16,7 +16,16 @@ struct InboxView: View {
     var body: some View {
         NavigationStack {
             List {
-                NewTaskField(placeholder: String(localized: "What should I not forget?"), text: $newTask, isFocused: $isAdding, onReturn: add)
+                // The plus stands where the tasks have their circles, so the text starts in line with theirs
+                HStack(spacing: 12) {
+                    Image(systemName: "plus")
+                        .font(.title2)
+                        .foregroundStyle(.tint)
+                        .frame(width: TaskRow.markWidth)
+                        .accessibilityHidden(true)
+                        .onTapGesture { isAdding = true }
+                    NewTaskField(placeholder: String(localized: "What should I not forget?"), text: $newTask, isFocused: $isAdding, onReturn: add)
+                }
                     .stableListReordering()
                     .card()
 

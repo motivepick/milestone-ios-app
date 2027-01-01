@@ -16,6 +16,10 @@ final class MilestoneUITests: XCTestCase {
         app.buttons["tryWithoutLogin"].tap()
         let newTask = app.textFields["newTask"]
         XCTAssertTrue(newTask.waitForExistence(timeout: 15))
+        // A new task is typed in line with the names of the tasks
+        let firstTask = app.buttons.matching(identifier: "openTask").firstMatch
+        XCTAssertTrue(firstTask.waitForExistence(timeout: 5))
+        XCTAssertEqual(newTask.frame.minX, firstTask.frame.minX, accuracy: 1)
 
         let name = "Buy milk \(Int.random(in: 1000...9999))"
         newTask.tap()
