@@ -6,7 +6,7 @@ struct InboxView: View {
     @State private var newTask = ""
     @State private var selected: TaskItem?
     @State private var user: User?
-    @FocusState private var isAdding: Bool
+    @State private var isAdding = false
 
     init(auth: AuthStore) {
         self.auth = auth
@@ -17,13 +17,7 @@ struct InboxView: View {
         NavigationStack {
             List {
                 Section {
-                    // A multiline field keeps the keyboard on Return, a single line one hides and reopens it
-                    TextField("What should I not forget?", text: $newTask, axis: .vertical)
-                        .focused($isAdding)
-                        .onChange(of: newTask) { _, text in
-                            if text.contains(where: \.isNewline) { add() }
-                        }
-                        .accessibilityIdentifier("newTask")
+                    NewTaskField(placeholder: String(localized: "What should I not forget?"), text: $newTask, isFocused: $isAdding, onReturn: add)
                 }
 
                 Section {
@@ -134,7 +128,7 @@ struct InboxView: View {
 
     /// Return adds the task and keeps the keyboard for the next one, on an empty field it hides the keyboard
     private func add() {
-        let name = newTask.filter { !$0.isNewline }.trimmingCharacters(in: .whitespaces)
+        let name = newTask.trimmingCharacters(in: .whitespaces)
         newTask = ""
         if name.isEmpty {
             isAdding = false
