@@ -5,19 +5,29 @@ struct LoginView: View {
 
     var body: some View {
         VStack(spacing: 24) {
-            Spacer()
-            Image(systemName: "checkmark.circle.fill")
-                .font(.system(size: 72))
-                .foregroundStyle(.tint)
-            VStack(spacing: 8) {
-                Text(verbatim: "Milestone")
-                    .font(.largeTitle.bold())
-                Text("A simple TODO list to organize your tasks")
-                    .font(.body)
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
+            ScrollView {
+                VStack(spacing: 32) {
+                    VStack(spacing: 12) {
+                        Image("Logo")
+                            .clipShape(.rect(cornerRadius: 20, style: .continuous))
+                            // The black icon would melt into the dark background
+                            .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(.separator))
+                            .accessibilityHidden(true)
+                        Text(verbatim: "Milestone")
+                            .font(.largeTitle.bold())
+                        Text("A simple TODO list to organize your tasks")
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center)
+                    }
+                    VStack(alignment: .leading, spacing: 20) {
+                        feature("plus", "Write it down right away", "The keyboard stays for the next task")
+                        feature("calendar", "Set a due date", "Today, tomorrow, next week or any day")
+                        feature("macbook.and.iphone", "On the web too", "The same tasks after logging in with GitHub")
+                    }
+                }
+                .padding(.top, 16)
             }
-            Spacer()
+            .scrollBounceBehavior(.basedOnSize)
             VStack(spacing: 12) {
                 Button {
                     Task { await auth.logInWithGitHub() }
@@ -33,6 +43,11 @@ struct LoginView: View {
                 }
                 .buttonStyle(.bordered)
                 .accessibilityIdentifier("tryWithoutLogin")
+
+                Text("Without logging in the tasks are deleted when you log out")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
             }
             .controlSize(.large)
             .disabled(auth.isLoggingIn)
@@ -48,6 +63,21 @@ struct LoginView: View {
             }
         }
         .padding(24)
+    }
+
+    private func feature(_ symbol: String, _ title: LocalizedStringKey, _ details: LocalizedStringKey) -> some View {
+        HStack(alignment: .top, spacing: 16) {
+            Image(systemName: symbol)
+                .font(.title2)
+                .foregroundStyle(.tint)
+                .frame(width: 36)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.headline)
+                Text(details).foregroundStyle(.secondary)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .accessibilityElement(children: .combine)
     }
 }
 

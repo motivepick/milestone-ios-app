@@ -223,6 +223,16 @@
         }
       }
     },
+    "On the web too": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "И в браузере"
+          }
+        }
+      }
+    },
     "Pick a date": {
       "localizations": {
         "ru": {
@@ -249,6 +259,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Вернуть"
+          }
+        }
+      }
+    },
+    "Set a due date": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Назначить срок"
           }
         }
       }
@@ -293,6 +313,26 @@
         }
       }
     },
+    "The keyboard stays for the next task": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Клавиатура остаётся для следующей задачи"
+          }
+        }
+      }
+    },
+    "The same tasks after logging in with GitHub": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Те же задачи после входа через GitHub"
+          }
+        }
+      }
+    },
     "The server responded with %lld": {
       "localizations": {
         "ru": {
@@ -309,6 +349,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Сегодня"
+          }
+        }
+      }
+    },
+    "Today, tomorrow, next week or any day": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сегодня, завтра, через неделю или в любой день"
           }
         }
       }
@@ -349,6 +399,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "О чём нужно не забыть?"
+          }
+        }
+      }
+    },
+    "Without logging in the tasks are deleted when you log out": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Без входа задачи удалятся, когда вы выйдете"
+          }
+        }
+      }
+    },
+    "Write it down right away": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Записать сразу"
           }
         }
       }
