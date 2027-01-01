@@ -17,6 +17,8 @@ Open `Milestone.xcodeproj` and run the `Milestone` scheme, or:
 xcodebuild -project Milestone.xcodeproj -scheme Milestone -destination 'platform=iOS Simulator,name=iPhone 13 mini' test
 ```
 
+The unit tests run on every push in GitHub Actions (`.github/workflows/tests.yml`), the UI tests only locally.
+
 The app talks to the production back end. To use a local one, set `MILESTONE_API_URL` in the scheme (Product → Scheme → Edit Scheme → Run → Environment Variables), e.g. `http://localhost:3000/api`. The UI tests read it from `TEST_RUNNER_MILESTONE_API_URL`.
 
 ## Install on your iPhone with a free Apple ID
