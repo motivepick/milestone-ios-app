@@ -25,8 +25,10 @@ struct InboxView: View {
 
                 Section {
                     ForEach(store.inbox.tasks) { task in
-                        TaskRow(task: task) { close(task) }
-                            .onTapGesture { if !task.isDraft { selected = task } }
+                        TaskRow(task: task) { close(task) } open: {
+                            isAdding = false
+                            selected = task
+                        }
                             .swipeActions(edge: .leading) {
                                 Button { close(task) } label: { Label("Done", systemImage: "checkmark") }
                                     .tint(.green)
@@ -42,6 +44,9 @@ struct InboxView: View {
                 }
             }
             .listStyle(.insetGrouped)
+            .listRowSpacing(8)
+            .listSectionSpacing(.compact)
+            .scrollDismissesKeyboard(.immediately)
             .overlay { emptyState }
             .refreshable { await store.refresh(.inbox) }
             .navigationTitle("Tasks")
@@ -51,6 +56,7 @@ struct InboxView: View {
             }
             .safeAreaInset(edge: .bottom) { undoToast }
             .animation(.default, value: store.justClosed)
+            .sensoryFeedback(.success, trigger: store.justClosed) { _, closed in closed != nil }
             .alert("Could not save the change", isPresented: Binding(get: { store.error != nil }, set: { if !$0 { store.error = nil } })) {
                 Button("OK", role: .cancel) {}
             } message: {

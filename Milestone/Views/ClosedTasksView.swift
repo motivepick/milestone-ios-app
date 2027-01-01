@@ -8,8 +8,7 @@ struct ClosedTasksView: View {
         List {
             Section {
                 ForEach(store.closed.tasks) { task in
-                    TaskRow(task: task) { Task { await store.reopen(task) } }
-                        .onTapGesture { selected = task }
+                    TaskRow(task: task) { Task { await store.reopen(task) } } open: { selected = task }
                         .swipeActions(edge: .trailing) {
                             Button(role: .destructive) { Task { await store.delete(task) } } label: { Label("Delete", systemImage: "trash") }
                         }
@@ -23,6 +22,8 @@ struct ClosedTasksView: View {
                 }
             }
         }
+        .listRowSpacing(8)
+        .listSectionSpacing(.compact)
         .overlay {
             if store.closed.tasks.isEmpty && store.closed.isFresh {
                 ContentUnavailableView("No tasks!", systemImage: "tray")

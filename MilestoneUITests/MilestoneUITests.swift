@@ -20,26 +20,37 @@ final class MilestoneUITests: XCTestCase {
         let name = "Buy milk \(Int.random(in: 1000...9999))"
         newTask.tap()
         newTask.typeText(name + "\n")
-        let row = app.cells.containing(.staticText, identifier: name).firstMatch
-        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        let task = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch
+        XCTAssertTrue(task.waitForExistence(timeout: 5))
 
-        row.staticTexts[name].tap()
+        task.tap()
         app.buttons["Tomorrow"].tap()
+        let note = app.textFields["taskDescription"]
+        note.tap()
+        note.typeText("2 liters")
         app.navigationBars.buttons["Done"].tap()
-        XCTAssertTrue(row.staticTexts["Tomorrow"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["\(name), Tomorrow, 2 liters"].waitForExistence(timeout: 5))
 
+        // Long press and drag the new task from the top to the bottom of the demo tasks
+        let first = app.buttons.matching(identifier: "openTask").element(boundBy: 0)
+        let last = app.buttons.matching(identifier: "openTask").element(boundBy: 2)
+        XCTAssertEqual(first.label, task.label)
+        first.press(forDuration: 1, thenDragTo: last, withVelocity: .slow, thenHoldForDuration: 0.5)
+        XCTAssertEqual(app.buttons.matching(identifier: "openTask").element(boundBy: 2).label, task.label)
+
+        let row = app.cells.containing(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch
         row.buttons["Done"].tap()
         XCTAssertTrue(app.staticTexts["Task completed"].waitForExistence(timeout: 5))
-        XCTAssertFalse(app.staticTexts[name].exists)
+        XCTAssertFalse(task.exists)
         app.buttons["Undo"].tap()
-        XCTAssertTrue(app.staticTexts[name].waitForExistence(timeout: 5))
+        XCTAssertTrue(task.waitForExistence(timeout: 5))
 
         // The changes reached the back end
         app.terminate()
         app.launchArguments.removeAll { $0 == "-resetLogin" }
         app.launch()
         app.swipeDown()
-        XCTAssertTrue(app.staticTexts[name].waitForExistence(timeout: 10))
+        XCTAssertTrue(task.waitForExistence(timeout: 10))
 
         app.buttons["menu"].tap()
         app.buttons["Delete tasks and log out"].tap()
