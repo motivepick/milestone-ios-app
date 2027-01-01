@@ -153,6 +153,16 @@
         }
       }
     },
+    "Earlier": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Раньше"
+          }
+        }
+      }
+    },
     "Log in with GitHub": {
       "localizations": {
         "ru": {

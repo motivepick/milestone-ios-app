@@ -75,6 +75,15 @@ final class MilestoneUITests: XCTestCase {
         app.swipeDown()
         XCTAssertTrue(task.waitForExistence(timeout: 10))
 
+        // The closed tasks are grouped by the day the back end closed them
+        app.cells.containing(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch.buttons["Done"].tap()
+        app.buttons["menu"].tap()
+        app.buttons["Show closed"].tap()
+        app.swipeDown()
+        XCTAssertTrue(task.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Today"].exists)
+        app.navigationBars.buttons.firstMatch.tap()
+
         app.buttons["menu"].tap()
         app.buttons["Delete tasks and log out"].tap()
         XCTAssertTrue(app.buttons["tryWithoutLogin"].waitForExistence(timeout: 10))

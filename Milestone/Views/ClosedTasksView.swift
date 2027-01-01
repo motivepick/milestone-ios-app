@@ -6,13 +6,25 @@ struct ClosedTasksView: View {
 
     var body: some View {
         List {
-            ForEach(store.closed.tasks) { task in
-                TaskRow(task: task) { Task { await store.reopen(task) } } open: { selected = task }
-                    .swipeActions(edge: .trailing) {
-                        Button(role: .destructive) { Task { await store.delete(task) } } label: { Label("Delete", systemImage: "trash") }
+            ForEach(ClosingDays.group(store.closed.tasks)) { day in
+                Section {
+                    ForEach(day.tasks) { task in
+                        TaskRow(task: task) { Task { await store.reopen(task) } } open: { selected = task }
+                            .swipeActions(edge: .trailing) {
+                                Button(role: .destructive) { Task { await store.delete(task) } } label: { Label("Delete", systemImage: "trash") }
+                            }
+                            .onAppear { if task.id == store.closed.tasks.last?.id { Task { await store.loadMore(.closed) } } }
+                            .card()
                     }
-                    .onAppear { if task.id == store.closed.tasks.last?.id { Task { await store.loadMore(.closed) } } }
-                    .card()
+                } header: {
+                    Group {
+                        if let start = day.start { Text(ClosingDays.title(of: start)) } else { Text("Earlier") }
+                    }
+                    .font(.headline)
+                    .foregroundStyle(.primary)
+                    .textCase(nil)
+                    .padding(.leading, Card.padding.leading)
+                }
             }
 
             Group {

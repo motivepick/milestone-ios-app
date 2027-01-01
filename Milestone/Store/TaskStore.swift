@@ -101,7 +101,7 @@ final class TaskStore {
 
     func close(_ task: TaskItem) async {
         guard !task.isDraft, let index = inbox.tasks.firstIndex(where: { $0.id == task.id }) else { return }
-        let closedTask = TaskItem(id: task.id, name: task.name, description: task.description, dueDate: task.dueDate, closed: true)
+        let closedTask = TaskItem(id: task.id, name: task.name, description: task.description, dueDate: task.dueDate, closed: true, closingDate: .now)
         update(.inbox) { $0.tasks.remove(at: index); $0.total -= 1 }
         update(.closed) { $0.tasks.insert(closedTask, at: 0); $0.total += 1 }
         justClosed = closedTask
