@@ -18,7 +18,7 @@ private struct UndoToast: View {
                 Text(title(of: undoable.kind))
                     .lineLimit(1)
                 Spacer()
-                Button("Undo") { Task { await store.undo() } }
+                Button("Undo") { store.undo() }
                     .bold()
             }
             .padding()

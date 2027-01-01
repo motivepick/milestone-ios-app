@@ -2,12 +2,29 @@ import Foundation
 
 /// Named so, since `Task` is taken by Swift concurrency.
 nonisolated struct TaskItem: Codable, Identifiable, Hashable, Sendable {
-    let id: Int
+    /// Made on the device, so a task exists before the back end knows it
+    let id: UUID
     var name: String
-    var description: String?
+    var description = ""
     var dueDate: Date?
-    var closed: Bool
+    var closed = false
     var closingDate: Date? = nil
+    var list = TaskListType.inbox
+    /// The place in the list, see OrderKeys
+    var orderKey: String? = nil
+    /// The number the back end gave the task, it breaks the ties of the keys like on the back end
+    var serverId: Int? = nil
+
+    /// The order of the back end: by the key, the tasks without it first, then by the number
+    static func inOrder(_ a: TaskItem, _ b: TaskItem) -> Bool {
+        if a.orderKey != b.orderKey {
+            guard let keyA = a.orderKey else { return true }
+            guard let keyB = b.orderKey else { return false }
+            return OrderKeys.less(keyA, keyB)
+        }
+        if a.serverId != b.serverId { return (a.serverId ?? .max) < (b.serverId ?? .max) }
+        return a.id.uuidString < b.id.uuidString
+    }
 }
 
 /// The closed tasks by the day they were closed, newest first as the back end returns them.
@@ -47,44 +64,15 @@ nonisolated enum ClosingDays {
     }
 }
 
-nonisolated enum TaskListType: String, Codable, Sendable {
+nonisolated enum TaskListType: String, Codable, Sendable, CaseIterable {
     case inbox = "INBOX"
     /// The open tasks that are not needed any time soon, they stay out of sight until the user looks for them
     case later = "LATER"
     case closed = "CLOSED"
 }
 
-nonisolated struct TaskPage: Decodable, Sendable {
-    struct Page: Decodable, Sendable {
-        let totalElements: Int
-    }
-
-    let content: [TaskItem]
-    let page: Page
-}
-
 nonisolated struct User: Decodable, Sendable {
     let accountId: String
     let name: String
     let temporary: Bool
-}
-
-nonisolated struct CreateTaskRequest: Encodable, Sendable {
-    let name: String
-    let dueDate: Date?
-}
-
-/// Only the set fields are changed, `deleteDueDate` is needed since a missing `dueDate` means "keep it".
-nonisolated struct UpdateTaskRequest: Encodable, Sendable, Equatable {
-    var name: String?
-    var description: String?
-    var dueDate: Date?
-    var deleteDueDate: Bool?
-}
-
-nonisolated struct TaskPositionChange: Encodable, Sendable {
-    let sourceListId: String
-    let taskId: Int
-    let destinationListId: String
-    let destinationIndex: Int
 }

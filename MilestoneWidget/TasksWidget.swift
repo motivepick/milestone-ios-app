@@ -43,13 +43,13 @@ struct TasksWidgetView: View {
         }
     }
 
-    private func tasks(_ inbox: InboxSnapshot) -> some View {
+    private func tasks(_ inbox: Inbox) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline) {
                 Text("Tasks")
                     .font(.headline)
-                if inbox.total > 0 {
-                    Text(inbox.total, format: .number)
+                if !inbox.tasks.isEmpty {
+                    Text(inbox.tasks.count, format: .number)
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                 }
@@ -82,7 +82,7 @@ struct TasksWidgetView: View {
 
     private func row(_ task: TaskItem) -> some View {
         HStack(spacing: 8) {
-            Button(intent: CloseTaskIntent(id: task.id)) {
+            Button(intent: CloseTaskIntent(id: task.id.uuidString)) {
                 Image(systemName: "circle")
                     .font(.body)
                     .foregroundStyle(.secondary)

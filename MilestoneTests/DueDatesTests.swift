@@ -48,12 +48,15 @@ struct DueDatesTests {
 
 struct JSONTests {
     @Test func microsecondsFromTheBackEndAreParsed() throws {
-        let task = try JSON.decoder.decode(TaskItem.self, from: Data(#"{"id":1,"name":"a","description":"","dueDate":"2027-01-02T02:15:59.644877Z","closed":false}"#.utf8))
+        let task = try JSON.decoder.decode(SyncChanges.SyncedTask.self, from: Data(#"{"id":1,"uuid":"1C4B0B8E-4D21-4C57-9B0E-2F8D4B1E6A11","name":"a","description":"","dueDate":"2027-01-02T02:15:59.644877Z","closed":false,"closingDate":null,"listId":1,"orderKey":"a0","deleted":false}"#.utf8))
         #expect(task.dueDate?.formatted(Date.ISO8601FormatStyle(includingFractionalSeconds: true)) == "2027-01-02T02:15:59.644Z")
     }
 
-    @Test func onlyTheSetChangesAreSent() throws {
-        let json = String(decoding: try JSON.encoder.encode(UpdateTaskRequest(deleteDueDate: true)), as: UTF8.self)
-        #expect(json == #"{"deleteDueDate":true}"#)
+    @Test func onlyTheSetChangesAreSentAndARemovedDateIsNull() throws {
+        let change = TaskChange(dueDate: .remove)
+        let json = String(decoding: try JSON.encoder.encode(change), as: UTF8.self)
+        #expect(json == #"{"dueDate":null}"#)
+        #expect(try JSON.decoder.decode(TaskChange.self, from: Data(json.utf8)) == change)
+        #expect(try JSON.decoder.decode(TaskChange.self, from: Data(#"{"name":"a"}"#.utf8)).dueDate == nil)
     }
 }

@@ -1,21 +1,12 @@
 import Foundation
+import Network
 import Observation
 import WidgetKit
 
-/// The tasks the user sees. Every change shows at once and is rolled back if the back end does not accept it.
+/// The tasks the user sees. They live in a database on the device, so every change shows at once and works offline.
+/// The changes are queued and synced in the background, the changes made elsewhere come by themselves.
 @Observable
 final class TaskStore {
-    struct List: Codable, Equatable {
-        var tasks: [TaskItem] = []
-        var total = 0
-        /// Whether the first page came from the back end (and not only from the cache)
-        var isFresh = false
-
-        var hasMore: Bool { tasks.count < total }
-
-        enum CodingKeys: CodingKey { case tasks, total }
-    }
-
     /// The last change the user may still undo
     struct Undoable: Equatable {
         enum Kind: Equatable {
@@ -27,36 +18,31 @@ final class TaskStore {
         let kind: Kind
     }
 
-    static let pageSize = 40
-
-    private(set) var inbox = List()
-    private(set) var later = List()
-    private(set) var closed = List()
-    private(set) var loading: Set<TaskListType> = []
+    private(set) var inbox: [TaskItem] = []
+    private(set) var later: [TaskItem] = []
+    private(set) var closed: [TaskItem] = []
+    /// Whether the tasks came from the back end at least once, so an empty list is really empty
+    private(set) var isLoaded = false
     private(set) var undoable: Undoable?
     var error: String?
 
     @ObservationIgnored private let api: APIClient
-    @ObservationIgnored private let cacheURL: URL?
+    @ObservationIgnored private let local: LocalTasks?
     @ObservationIgnored private let onUnauthorized: () -> Void
-    @ObservationIgnored private var nextTemporaryId = -1
-    @ObservationIgnored private var changesInFlight = 0
+    @ObservationIgnored private var all: [TaskItem] = []
+    @ObservationIgnored private var accountChecked = false
+    @ObservationIgnored private var syncing: Task<Void, Never>?
+    @ObservationIgnored private var syncAgain = false
 
-    init(api: APIClient, cacheURL: URL? = TaskStore.defaultCacheURL, onUnauthorized: @escaping () -> Void = {}) {
+    init(api: APIClient, local: LocalTasks? = try? LocalTasks.shared(), onUnauthorized: @escaping () -> Void = {}) {
         self.api = api
-        self.cacheURL = cacheURL
+        self.local = local
         self.onUnauthorized = onUnauthorized
-        if let cacheURL, let data = try? Data(contentsOf: cacheURL), let cached = try? JSON.decoder.decode(List.self, from: data) {
-            inbox = cached
-        }
+        if let legacy = SharedWithWidget.legacyInboxURL { try? FileManager.default.removeItem(at: legacy) }
+        reload()
     }
 
-    /// Shared with the widget, which shows the first tasks
-    static var defaultCacheURL: URL {
-        SharedWithWidget.inboxURL ?? URL.cachesDirectory.appending(path: "inbox.json")
-    }
-
-    func list(_ type: TaskListType) -> List {
+    func list(_ type: TaskListType) -> [TaskItem] {
         switch type {
         case .inbox: inbox
         case .later: later
@@ -64,44 +50,94 @@ final class TaskStore {
         }
     }
 
-    func task(_ id: Int) -> TaskItem? {
-        [inbox, later, closed].lazy.compactMap { $0.tasks.first { $0.id == id } }.first
-    }
+    func task(_ id: UUID) -> TaskItem? { all.first { $0.id == id } }
 
     /// The open list the task is in
-    func openList(of id: Int) -> TaskListType? {
-        [TaskListType.inbox, .later].first { list($0).tasks.contains { $0.id == id } }
+    func openList(of id: UUID) -> TaskListType? {
+        task(id).flatMap { $0.list == .closed ? nil : $0.list }
     }
 
-    // MARK: - Loading
+    // MARK: - Syncing
 
-    /// Loads the first page again. The pages loaded further are dropped, like in the web app.
-    func refresh(_ type: TaskListType) async {
-        guard !loading.contains(type) else { return }
-        loading.insert(type)
-        defer { loading.remove(type) }
-        do {
-            let page = try await api.tasks(type, offset: 0, limit: Self.pageSize)
-            // A change made meanwhile is not in the page yet, it is better to keep what the user sees
-            guard changesInFlight == 0 else { return }
-            update(type) { $0 = List(tasks: page.content, total: page.page.totalElements, isFresh: true) }
-        } catch {
-            handle(error)
+    /// Reads the tasks again, the widget may have changed them
+    func reload() {
+        guard let local, let tasks = try? local.all() else { return }
+        show(tasks)
+        isLoaded = isLoaded || local.seq > 0
+    }
+
+    /// Syncs now and returns when done. If a sync is running, one more follows it, so the changes made meanwhile are in.
+    func sync() async {
+        requestSync()
+        await syncing?.value
+    }
+
+    func requestSync() {
+        guard local != nil else { return }
+        if syncing != nil {
+            syncAgain = true
+            return
+        }
+        syncing = Task {
+            repeat {
+                syncAgain = false
+                await syncOnce()
+            } while syncAgain
+            syncing = nil
         }
     }
 
-    func loadMore(_ type: TaskListType) async {
-        let current = list(type)
-        guard current.isFresh, current.hasMore, !loading.contains(type) else { return }
-        loading.insert(type)
-        defer { loading.remove(type) }
+    /// Syncs on every change made elsewhere while the app is open, and when the network is back.
+    /// Runs until cancelled, e.g. when the app goes to the background.
+    func listen() async {
+        async let events: Void = listenToEvents()
+        await listenToNetwork()
+        await events
+    }
+
+    private func listenToNetwork() async {
+        let monitor = NWPathMonitor()
+        let paths = AsyncStream { continuation in
+            monitor.pathUpdateHandler = { continuation.yield($0.status == .satisfied) }
+            continuation.onTermination = { _ in monitor.cancel() }
+            monitor.start(queue: .main)
+        }
+        var wasOnline = true
+        for await online in paths {
+            if online && !wasOnline { requestSync() }
+            wasOnline = online
+        }
+    }
+
+    private func listenToEvents() async {
+        var delay: Duration = .seconds(1)
+        while !Task.isCancelled {
+            do {
+                for try await seq in api.events() {
+                    delay = .seconds(1)
+                    if seq > (local?.seq ?? 0) || local?.hasPending == true { requestSync() }
+                }
+            } catch APIError.unauthorized {
+                handle(APIError.unauthorized)
+                return
+            } catch {}
+            try? await Task.sleep(for: delay)
+            delay = min(delay * 2, .seconds(60))
+        }
+    }
+
+    private func syncOnce() async {
+        guard let local else { return }
+        let engine = SyncEngine(api: api, tasks: local)
         do {
-            let page = try await api.tasks(type, offset: current.tasks.count, limit: Self.pageSize)
-            update(type) { list in
-                let known = Set(list.tasks.map(\.id))
-                list.tasks += page.content.filter { !known.contains($0.id) }
-                list.total = page.page.totalElements
+            if !accountChecked {
+                _ = try await engine.checkAccount()
+                accountChecked = true
             }
+            try await engine.sync()
+            reload()
+            isLoaded = true
+            reloadWidget()
         } catch {
             handle(error)
         }
@@ -109,179 +145,130 @@ final class TaskStore {
 
     // MARK: - Changes
 
-    func add(name: String, dueDate: Date? = nil) async {
+    func add(name: String, dueDate: Date? = nil) {
         let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty else { return }
-        let draft = TaskItem(id: nextTemporaryId, name: name, description: "", dueDate: dueDate, closed: false)
-        nextTemporaryId -= 1
-        update(.inbox) { $0.tasks.insert(draft, at: 0); $0.total += 1 }
-        await change(undo: { $0.update(.inbox) { $0.tasks.removeAll { $0.id == draft.id }; $0.total -= 1 } }) {
-            let created = try await $0.create(CreateTaskRequest(name: name, dueDate: dueDate))
-            self.replace(draft.id, with: created)
-        }
+        make(TaskChange(name: name, dueDate: dueDate.map { .set($0) }, list: .inbox), to: UUID())
     }
 
-    func close(_ task: TaskItem) async {
-        guard !task.isDraft, let source = openList(of: task.id), let index = list(source).tasks.firstIndex(where: { $0.id == task.id }) else { return }
-        let closedTask = TaskItem(id: task.id, name: task.name, description: task.description, dueDate: task.dueDate, closed: true, closingDate: .now)
-        update(source) { $0.tasks.remove(at: index); $0.total -= 1 }
-        update(.closed) { $0.tasks.insert(closedTask, at: 0); $0.total += 1 }
-        undoable = Undoable(task: closedTask, kind: .closed)
-        await change(undo: {
-            $0.update(.closed) { $0.tasks.removeAll { $0.id == task.id }; $0.total -= 1 }
-            $0.update(source) { $0.tasks.insert(task, at: min(index, $0.tasks.count)); $0.total += 1 }
-            if $0.undoable?.task.id == task.id { $0.undoable = nil }
-        }) {
-            try await $0.close(task.id)
-        }
+    func close(_ task: TaskItem) {
+        guard task.list != .closed else { return }
+        make(TaskChange(list: .closed), to: task.id)
+        if let closed = self.task(task.id), closed.list == .closed { undoable = Undoable(task: closed, kind: .closed) }
     }
 
-    /// The back end puts a reopened task on top of the inbox, even if it was closed from the later tasks.
-    func reopen(_ task: TaskItem) async {
+    /// Goes on top of the inbox, even if it was closed from the later tasks, like on the back end
+    func reopen(_ task: TaskItem) {
         if undoable?.task.id == task.id { undoable = nil }
-        let index = closed.tasks.firstIndex { $0.id == task.id }
-        let open = TaskItem(id: task.id, name: task.name, description: task.description, dueDate: task.dueDate, closed: false)
-        update(.closed) { $0.tasks.removeAll { $0.id == task.id }; $0.total -= 1 }
-        update(.inbox) { $0.tasks.removeAll { $0.id == task.id }; $0.tasks.insert(open, at: 0); $0.total += 1 }
-        await change(undo: {
-            $0.update(.inbox) { $0.tasks.removeAll { $0.id == task.id }; $0.total -= 1 }
-            $0.update(.closed) { $0.tasks.insert(task, at: min(index ?? 0, $0.tasks.count)); $0.total += 1 }
-        }) {
-            try await $0.reopen(task.id)
-        }
+        guard self.task(task.id)?.list == .closed else { return }
+        make(TaskChange(list: .inbox), to: task.id)
     }
 
-    func undo() async {
+    func undo() {
         guard let undoable else { return }
         switch undoable.kind {
         case .closed:
-            await reopen(undoable.task)
+            reopen(undoable.task)
         case let .moved(from, index, _):
             self.undoable = nil
-            await move(undoable.task, to: from, at: index, undoable: false)
+            move(undoable.task, to: from, at: index, undoable: false)
         }
     }
 
     func dismissUndo() { undoable = nil }
 
-    /// Moves the task between the open lists, on top of the other list unless the index is given.
-    func move(_ task: TaskItem, to destination: TaskListType, at index: Int = 0, undoable: Bool = true) async {
-        guard !task.isDraft, destination != .closed, let source = openList(of: task.id), source != destination,
-              let from = list(source).tasks.firstIndex(where: { $0.id == task.id }) else { return }
-        let to = min(index, list(destination).tasks.count)
-        update(source) { $0.tasks.remove(at: from); $0.total -= 1 }
-        update(destination) { $0.tasks.insert(task, at: to); $0.total += 1 }
+    /// Moves the task between the open lists, on top of the other list unless the index is given
+    func move(_ task: TaskItem, to destination: TaskListType, at index: Int = 0, undoable: Bool = true) {
+        guard destination != .closed, let source = openList(of: task.id), source != destination,
+              let from = list(source).firstIndex(where: { $0.id == task.id }) else { return }
+        // On top the back end finds the key itself, the same key given by two devices would tie the tasks
+        make(TaskChange(list: destination, orderKey: index == 0 ? nil : key(in: list(destination), at: index)), to: task.id)
         if undoable { self.undoable = Undoable(task: task, kind: .moved(from: source, index: from, to: destination)) }
-        await change(undo: {
-            $0.update(destination) { $0.tasks.removeAll { $0.id == task.id }; $0.total -= 1 }
-            $0.update(source) { $0.tasks.insert(task, at: min(from, $0.tasks.count)); $0.total += 1 }
-            if $0.undoable?.task.id == task.id { $0.undoable = nil }
-        }) {
-            try await $0.move(TaskPositionChange(sourceListId: source.rawValue, taskId: task.id, destinationListId: destination.rawValue, destinationIndex: to))
-        }
     }
 
-    func delete(_ task: TaskItem) async {
-        guard !task.isDraft else { return }
-        let type: TaskListType = task.closed ? .closed : openList(of: task.id) ?? .inbox
-        guard let index = list(type).tasks.firstIndex(where: { $0.id == task.id }) else { return }
-        update(type) { $0.tasks.remove(at: index); $0.total -= 1 }
-        await change(undo: { $0.update(type) { $0.tasks.insert(task, at: min(index, $0.tasks.count)); $0.total += 1 } }) {
-            try await $0.delete(task.id)
-        }
+    func delete(_ task: TaskItem) {
+        if undoable?.task.id == task.id { undoable = nil }
+        make(TaskChange(deleted: true), to: task.id)
     }
 
-    func update(_ task: TaskItem, _ changes: UpdateTaskRequest) async {
-        guard !task.isDraft else { return }
-        var changed = task
-        if let name = changes.name { changed.name = name }
-        if let description = changes.description { changed.description = description }
-        if let dueDate = changes.dueDate { changed.dueDate = dueDate }
-        if changes.deleteDueDate == true { changed.dueDate = nil }
-        guard changed != task else { return }
-        replace(task.id, with: changed)
-        await change(undo: { $0.replace(task.id, with: task) }) {
-            try await $0.update(task.id, changes)
-        }
+    func update(_ task: TaskItem, _ change: TaskChange) {
+        guard let current = self.task(task.id), change.applied(to: current, id: task.id, at: .now, among: all) != current else { return }
+        make(change, to: task.id)
     }
 
-    /// Takes the indices of `List.onMove`: `destination` is the index before the move.
-    func move(_ type: TaskListType, from source: IndexSet, to destination: Int) async {
+    /// Takes the indices of `List.onMove`: `destination` is the index before the move
+    func move(_ type: TaskListType, from source: IndexSet, to destination: Int) {
         guard let from = source.first, source.count == 1 else { return }
-        let task = list(type).tasks[from]
+        var tasks = list(type)
+        let task = tasks[from]
+        tasks.remove(at: from)
         let to = destination > from ? destination - 1 : destination
-        guard to != from, !task.isDraft else { return }
-        let before = list(type).tasks
-        update(type) { $0.tasks.move(fromOffsets: source, toOffset: destination) }
-        await change(undo: { $0.update(type) { $0.tasks = before } }) {
-            try await $0.move(TaskPositionChange(sourceListId: type.rawValue, taskId: task.id, destinationListId: type.rawValue, destinationIndex: to))
-        }
+        guard to != from, let key = key(in: tasks, at: to) else { return }
+        make(TaskChange(orderKey: key), to: task.id)
     }
 
-    /// Forgets the tasks of the user who logs out.
+    /// Sends what is not sent yet, e.g. before logging out. False if some changes are still not sent.
+    func pushPending() async -> Bool {
+        guard let local else { return true }
+        try? await SyncEngine(api: api, tasks: local).push()
+        return !local.hasPending
+    }
+
+    /// Forgets the tasks of the user who logs out. A sync running meanwhile brings nothing back, see `LocalTasks.generation`.
     func clear() {
-        inbox = List()
-        later = List()
-        closed = List()
+        try? local?.wipe()
+        accountChecked = false
+        show([])
         undoable = nil
-        if let cacheURL { try? FileManager.default.removeItem(at: cacheURL) }
-        WidgetCenter.shared.reloadTimelines(ofKind: SharedWithWidget.tasksWidgetKind)
+        isLoaded = false
+        reloadWidget()
     }
 
     // MARK: - Plumbing
 
-    private func change(undo: (TaskStore) -> Void, _ request: (APIClient) async throws -> Void) async {
-        changesInFlight += 1
-        defer { changesInFlight -= 1 }
+    private func make(_ change: TaskChange, to id: UUID) {
         do {
-            try await request(api)
-        } catch {
-            undo(self)
-            handle(error)
-        }
-    }
-
-    private func replace(_ id: Int, with task: TaskItem) {
-        for type in [TaskListType.inbox, .later, .closed] {
-            update(type) { list in
-                if let index = list.tasks.firstIndex(where: { $0.id == id }) { list.tasks[index] = task }
+            if let local {
+                show(try local.make(change, to: id, among: all))
+            } else if let changed = change.applied(to: task(id), id: id, at: .now, among: all) {
+                show(all.filter { $0.id != id } + [changed])
             }
+        } catch {
+            self.error = error.localizedDescription
+            return
         }
+        reloadWidget()
+        requestSync()
     }
 
-    private func update(_ type: TaskListType, _ change: (inout List) -> Void) {
-        switch type {
-        case .inbox:
-            change(&inbox)
-            save()
-        case .later:
-            change(&later)
-        case .closed:
-            change(&closed)
-        }
+    /// A key that puts a task at the index of the other tasks. If the neighbours have equal keys, e.g. given on two
+    /// devices at once, there is no key between them, so the next greater key is taken instead.
+    private func key(in tasks: [TaskItem], at index: Int) -> String? {
+        let index = min(index, tasks.count)
+        let previous = index > 0 ? tasks[index - 1].orderKey.flatMap { OrderKeys.isValid($0) ? $0 : nil } : nil
+        let next = tasks[index...].lazy.compactMap(\.orderKey)
+            .first { key in OrderKeys.isValid(key) && previous.map { OrderKeys.less($0, key) } ?? true }
+        return try? OrderKeys.between(previous, next)
     }
 
-    private func save() {
-        guard let cacheURL else { return }
-        let cached = List(tasks: Array(inbox.tasks.filter { !$0.isDraft }.prefix(Self.pageSize)), total: inbox.total)
-        let data = try? JSON.encoder.encode(cached)
-        Task.detached(priority: .utility) {
-            try? data?.write(to: cacheURL, options: .atomic)
-            WidgetCenter.shared.reloadTimelines(ofKind: SharedWithWidget.tasksWidgetKind)
-        }
+    private func show(_ tasks: [TaskItem]) {
+        all = tasks
+        let sorted = tasks.sorted(by: TaskItem.inOrder)
+        inbox = sorted.filter { $0.list == .inbox }
+        later = sorted.filter { $0.list == .later }
+        closed = sorted.filter { $0.list == .closed }
+    }
+
+    private func reloadWidget() {
+        WidgetCenter.shared.reloadTimelines(ofKind: SharedWithWidget.tasksWidgetKind)
     }
 
     private func handle(_ error: Error) {
         if error as? APIError == .unauthorized {
-            clear()
             onUnauthorized()
-        } else if (error as? URLError)?.code != .cancelled {
+        } else if case .status(let code) = error as? APIError, (400..<500).contains(code) {
             self.error = error.localizedDescription
         }
+        // Offline or the back end is down: the changes wait in the queue
     }
-}
-
-extension TaskItem {
-    /// Not saved on the back end yet
-    var isDraft: Bool { id < 0 }
 }

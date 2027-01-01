@@ -4,18 +4,18 @@ import WidgetKit
 /// The tasks the widget shows. `inbox` is nil while the user is logged out of the app.
 struct TasksEntry: TimelineEntry {
     let date: Date
-    let inbox: InboxSnapshot?
+    let inbox: Inbox?
 
-    static let sample = TasksEntry(date: .now, inbox: InboxSnapshot(tasks: [
-        TaskItem(id: 1, name: String(localized: "Buy milk"), dueDate: DueDates.today(), closed: false),
-        TaskItem(id: 2, name: String(localized: "Call the dentist"), dueDate: DueDates.tomorrow(), closed: false),
-        TaskItem(id: 3, name: String(localized: "Plan the trip"), closed: false),
-    ], total: 3))
+    static let sample = TasksEntry(date: .now, inbox: Inbox(tasks: [
+        TaskItem(id: UUID(), name: String(localized: "Buy milk"), dueDate: DueDates.today()),
+        TaskItem(id: UUID(), name: String(localized: "Call the dentist"), dueDate: DueDates.tomorrow()),
+        TaskItem(id: UUID(), name: String(localized: "Plan the trip")),
+    ]))
 }
 
 nonisolated enum TasksData {
-    /// The app saves the tasks after every change and reloads the widget. Fetching them then may bring back
-    /// a task the back end has not closed yet, so a recent file is trusted and only an old one is refreshed.
+    /// The app syncs while it is open and reloads the widget after every change, so recent tasks are trusted
+    /// and only old ones are synced, which saves the widget's budget of time
     static let trustedFor: TimeInterval = 5 * 60
 
     static func api() -> APIClient? {
@@ -23,23 +23,19 @@ nonisolated enum TasksData {
         return APIClient(baseURL: SharedWithWidget.baseURL) { Keychain.read("token") }
     }
 
-    static func load(now: Date = .now) async -> InboxSnapshot? {
-        guard let api = api() else { return nil }
-        let cached = InboxSnapshot.read()
-        if let cached, let saved = savedAt(), now.timeIntervalSince(saved) < trustedFor { return cached }
-        do {
-            let page = try await api.tasks(.inbox, offset: 0, limit: 40)
-            let fresh = InboxSnapshot(tasks: page.content, total: page.page.totalElements)
-            try? fresh.write()
-            return fresh
-        } catch {
-            return cached ?? InboxSnapshot()
-        }
+    /// The tasks on the device, nil while the user is logged out
+    static func read() -> Inbox? {
+        guard api() != nil, let local = try? LocalTasks.shared(), let tasks = try? local.all() else { return nil }
+        return Inbox(all: tasks)
     }
 
-    private static func savedAt() -> Date? {
-        guard let url = SharedWithWidget.inboxURL else { return nil }
-        return try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
+    static func load(now: Date = .now) async -> Inbox? {
+        guard let api = api(), let local = try? LocalTasks.shared() else { return nil }
+        // The app checks whose tasks these are first, the widget leaves it to the app
+        if local.accountId != nil, local.hasPending || local.lastPulledAt.map({ now.timeIntervalSince($0) >= trustedFor }) ?? true {
+            try? await SyncEngine(api: api, tasks: local).sync()
+        }
+        return (try? local.all()).map(Inbox.init(all:))
     }
 }
 
@@ -47,7 +43,7 @@ struct TasksProvider: TimelineProvider {
     func placeholder(in context: Context) -> TasksEntry { .sample }
 
     func getSnapshot(in context: Context, completion: @escaping (TasksEntry) -> Void) {
-        let inbox = InboxSnapshot.read()
+        let inbox = TasksData.read()
         completion(context.isPreview && (inbox?.tasks.isEmpty ?? true) ? .sample : TasksEntry(date: .now, inbox: inbox))
     }
 

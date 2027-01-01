@@ -7,7 +7,7 @@ struct ClosingDaysTests {
     private let now = JSON.parseDate("2027-01-01T12:00:00.000Z")!
 
     private func task(_ id: Int, closed: String?) -> TaskItem {
-        TaskItem(id: id, name: "\(id)", closed: true, closingDate: closed.flatMap(JSON.parseDate))
+        TaskItem(id: UUID(), name: "\(id)", closed: true, closingDate: closed.flatMap(JSON.parseDate), list: .closed, serverId: id)
     }
 
     @Test func theTasksAreGroupedByTheLocalDayOfClosingAndTheUndatedGoLast() {
@@ -17,7 +17,7 @@ struct ClosingDaysTests {
             task(3, closed: "2026-12-31T22:30:00.000Z"),
             task(4, closed: "2026-12-31T10:00:00.000Z"),
         ], calendar: calendar)
-        #expect(days.map { $0.tasks.map(\.id) } == [[1], [3, 4], [2]])
+        #expect(days.map { $0.tasks.map(\.serverId) } == [[1], [3, 4], [2]])
         #expect(days.last?.start == nil)
     }
 

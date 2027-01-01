@@ -2,7 +2,7 @@ import SwiftUI
 
 struct TaskDetailView: View {
     let store: TaskStore
-    let taskId: Int
+    let taskId: UUID
     @Environment(\.dismiss) private var dismiss
     @State private var name = ""
     @State private var description = ""
@@ -50,7 +50,7 @@ struct TaskDetailView: View {
                         Button {
                             guard let task else { return }
                             dismiss()
-                            Task { await store.move(task, to: list == .inbox ? .later : .inbox) }
+                            store.move(task, to: list == .inbox ? .later : .inbox)
                         } label: {
                             if list == .inbox {
                                 Label("Put off for later", systemImage: "moon.zzz")
@@ -77,7 +77,7 @@ struct TaskDetailView: View {
                 Button("Delete", role: .destructive) {
                     guard let task else { return }
                     dismiss()
-                    Task { await store.delete(task) }
+                    store.delete(task)
                 }
             }
         }
@@ -160,18 +160,18 @@ struct TaskDetailView: View {
 
     private func setDueDate(_ date: Date?) {
         guard let task, !isSameDay(task.dueDate, date) else { return }
-        let changes = date.map { UpdateTaskRequest(dueDate: $0) } ?? UpdateTaskRequest(deleteDueDate: true)
-        Task { await store.update(task, changes) }
+        store.update(task, TaskChange(dueDate: date.map { .set($0) } ?? .remove))
     }
 
     private func saveText() {
         guard let task else { return }
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        var changes = UpdateTaskRequest()
-        if !trimmed.isEmpty && trimmed != task.name { changes.name = trimmed }
-        if description != (task.description ?? "") { changes.description = description }
-        guard changes != UpdateTaskRequest() else { return }
-        Task { await store.update(task, changes) }
+        let change = TaskChange(
+            name: !trimmed.isEmpty && trimmed != task.name ? trimmed : nil,
+            description: description != task.description ? description : nil
+        )
+        guard change.name != nil || change.description != nil else { return }
+        store.update(task, change)
     }
 }
 

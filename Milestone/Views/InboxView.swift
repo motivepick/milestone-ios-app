@@ -9,6 +9,7 @@ struct InboxView: View {
     @State private var selected: TaskItem?
     @State private var user: User?
     @State private var isAdding = false
+    @State private var confirmingLogOut = false
 
     init(auth: AuthStore, deepLink: Binding<DeepLink?>) {
         self.auth = auth
@@ -33,7 +34,7 @@ struct InboxView: View {
                     .card()
 
                 Section {
-                    ForEach(store.inbox.tasks) { task in
+                    ForEach(store.inbox) { task in
                         TaskRow(task: task) { close(task) } open: {
                             isAdding = false
                             selected = task
@@ -43,14 +44,13 @@ struct InboxView: View {
                                     .tint(.green)
                             }
                             .swipeActions(edge: .trailing) {
-                                Button(role: .destructive) { Task { await store.delete(task) } } label: { Label("Delete", systemImage: "trash") }
-                                Button { Task { await store.move(task, to: .later) } } label: { Label("Later", systemImage: "moon.zzz") }
+                                Button(role: .destructive) { store.delete(task) } label: { Label("Delete", systemImage: "trash") }
+                                Button { store.move(task, to: .later) } label: { Label("Later", systemImage: "moon.zzz") }
                                     .tint(.indigo)
                             }
-                            .onAppear { if task.id == store.inbox.tasks.last?.id { Task { await store.loadMore(.inbox) } } }
                             .card()
                     }
-                    .onMove { source, destination in Task { await store.move(.inbox, from: source, to: destination) } }
+                    .onMove { source, destination in store.move(.inbox, from: source, to: destination) }
                 }
 
                 footer
@@ -59,38 +59,44 @@ struct InboxView: View {
             .cardList()
             .scrollDismissesKeyboard(.immediately)
             .overlay { emptyState }
-            .refreshable { await store.refresh(.inbox) }
+            .refreshable { await store.sync() }
             .navigationTitle("Tasks")
             .toolbar { menu }
             .sheet(item: $selected) { task in
                 TaskDetailView(store: store, taskId: task.id)
             }
             .undoToast(store)
+            .alert("Some changes are not sent yet", isPresented: $confirmingLogOut) {
+                Button("Log out", role: .destructive) { Task { await logOut() } }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("They will be lost if you log out now. Connect to the internet to send them.")
+            }
             .alert("Could not save the change", isPresented: Binding(get: { store.error != nil }, set: { if !$0 { store.error = nil } })) {
                 Button("OK", role: .cancel) {}
             } message: {
                 Text(store.error ?? "")
             }
         }
-        .task { await store.refresh(.inbox) }
         .task { user = try? await auth.api.user() }
-        // The tasks may have changed in the widget or on the web meanwhile
-        .onChange(of: scenePhase) { _, phase in
-            if phase == .active { Task { await store.refresh(.inbox) } }
+        // While the app is open, the changes made on the web or in the widget show by themselves
+        .task(id: scenePhase == .active) {
+            guard scenePhase == .active else { return }
+            store.reload()
+            store.requestSync()
+            await store.listen()
         }
         .onChange(of: deepLink, initial: true) { _, link in open(link) }
     }
 
     @ViewBuilder private var footer: some View {
-        if store.loading.contains(.inbox) && store.inbox.hasMore {
-            HStack { Spacer(); ProgressView(); Spacer() }
-        } else if store.inbox.total > 0 {
-            Text("\(store.inbox.total) tasks")
+        if !store.inbox.isEmpty {
+            Text("\(store.inbox.count) tasks")
         }
     }
 
     @ViewBuilder private var emptyState: some View {
-        if store.inbox.tasks.isEmpty && store.inbox.isFresh {
+        if store.inbox.isEmpty && store.isLoaded {
             ContentUnavailableView("No tasks!", systemImage: "checkmark.circle")
                 .allowsHitTesting(false)
         }
@@ -111,8 +117,12 @@ struct InboxView: View {
                 }
                 Button(role: user?.temporary == true ? .destructive : nil) {
                     Task {
-                        store.clear()
-                        await auth.logOut()
+                        // The tasks of a temporary user are deleted anyway
+                        if await store.pushPending() || user?.temporary == true {
+                            await logOut()
+                        } else {
+                            confirmingLogOut = true
+                        }
                     }
                 } label: {
                     if user?.temporary == true {
@@ -128,6 +138,11 @@ struct InboxView: View {
         }
     }
 
+    private func logOut() async {
+        store.clear()
+        await auth.logOut()
+    }
+
     /// Return adds the task and keeps the keyboard for the next one, on an empty field it hides the keyboard
     private func add() {
         let name = newTask.trimmingCharacters(in: .whitespaces)
@@ -135,7 +150,7 @@ struct InboxView: View {
         if name.isEmpty {
             isAdding = false
         } else {
-            Task { await store.add(name: name) }
+            store.add(name: name)
         }
     }
 
@@ -153,6 +168,6 @@ struct InboxView: View {
     }
 
     private func close(_ task: TaskItem) {
-        Task { await store.close(task) }
+        store.close(task)
     }
 }

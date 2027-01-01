@@ -6,14 +6,13 @@ struct ClosedTasksView: View {
 
     var body: some View {
         List {
-            ForEach(ClosingDays.group(store.closed.tasks)) { day in
+            ForEach(ClosingDays.group(store.closed)) { day in
                 Section {
                     ForEach(day.tasks) { task in
-                        TaskRow(task: task) { Task { await store.reopen(task) } } open: { selected = task }
+                        TaskRow(task: task) { store.reopen(task) } open: { selected = task }
                             .swipeActions(edge: .trailing) {
-                                Button(role: .destructive) { Task { await store.delete(task) } } label: { Label("Delete", systemImage: "trash") }
+                                Button(role: .destructive) { store.delete(task) } label: { Label("Delete", systemImage: "trash") }
                             }
-                            .onAppear { if task.id == store.closed.tasks.last?.id { Task { await store.loadMore(.closed) } } }
                             .card()
                     }
                 } header: {
@@ -28,25 +27,22 @@ struct ClosedTasksView: View {
             }
 
             Group {
-                if store.loading.contains(.closed) {
-                    HStack { Spacer(); ProgressView(); Spacer() }
-                } else if store.closed.total > 0 {
-                    Text("\(store.closed.total) tasks")
+                if !store.closed.isEmpty {
+                    Text("\(store.closed.count) tasks")
                 }
             }
             .cardListFooter()
         }
         .cardList()
         .overlay {
-            if store.closed.tasks.isEmpty && store.closed.isFresh {
+            if store.closed.isEmpty && store.isLoaded {
                 ContentUnavailableView("No tasks!", systemImage: "tray")
             }
         }
-        .refreshable { await store.refresh(.closed) }
+        .refreshable { await store.sync() }
         .navigationTitle("Closed")
         .sheet(item: $selected) { task in
             TaskDetailView(store: store, taskId: task.id)
         }
-        .task { await store.refresh(.closed) }
     }
 }

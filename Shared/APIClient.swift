@@ -75,29 +75,45 @@ nonisolated final class APIClient: Sendable {
         try await perform("POST", "logout", redirects: false)
     }
 
-    // MARK: - Tasks
+    // MARK: - Sync
 
-    func tasks(_ list: TaskListType, offset: Int, limit: Int) async throws -> TaskPage {
-        try await send("GET", "task-lists/\(list.rawValue)", query: [
-            URLQueryItem(name: "offset", value: String(offset)),
-            URLQueryItem(name: "limit", value: String(limit)),
-        ])
+    /// The changes since the number of the change the device knows, all the tasks if it is 0
+    func changes(since seq: Int) async throws -> SyncChanges {
+        try await send("GET", "sync", query: [URLQueryItem(name: "since", value: String(seq))])
     }
 
-    func create(_ task: CreateTaskRequest) async throws -> TaskItem { try await send("POST", "tasks", body: task) }
-
-    func update(_ id: Int, _ changes: UpdateTaskRequest) async throws { try await perform("PUT", "tasks/\(id)", body: changes) }
-
-    func close(_ id: Int) async throws { try await perform("PUT", "tasks/\(id)/closing") }
-
-    func reopen(_ id: Int) async throws { try await perform("PUT", "tasks/\(id)/reopen") }
-
-    func delete(_ id: Int) async throws {
-        try await perform("DELETE", "tasks/\(id)")
+    /// Sends the changes made on the device. A command sent again is not applied twice.
+    func push(_ commands: [SyncCommand]) async throws -> SyncResult {
+        try await send("POST", "sync", body: SyncRequest(commands: commands))
     }
 
-    func move(_ change: TaskPositionChange) async throws {
-        try await perform("POST", "orders", body: change)
+    /// The number of the last change now and after every change of the user's tasks, wherever it was made
+    func events() -> AsyncThrowingStream<Int, Error> {
+        var request = URLRequest(url: url("sync/events"))
+        request.setValue("text/event-stream", forHTTPHeaderField: "Accept")
+        if let token = token() { request.setValue(Self.cookie(for: token), forHTTPHeaderField: "Cookie") }
+        // The back end sends a comment every 30 seconds, a longer silence means the connection is gone
+        request.timeoutInterval = 90
+        let session = session
+        let events = request
+        return AsyncThrowingStream { continuation in
+            let task = Task {
+                do {
+                    let (bytes, response) = try await session.bytes(for: events)
+                    let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+                    if status == 401 { throw APIError.unauthorized }
+                    guard status == 200 else { throw APIError.status(status) }
+                    for try await line in bytes.lines {
+                        guard line.hasPrefix("data:"), let event = try? JSON.decoder.decode(SyncEvent.self, from: Data(line.dropFirst(5).utf8)) else { continue }
+                        continuation.yield(event.seq)
+                    }
+                    continuation.finish()
+                } catch {
+                    continuation.finish(throwing: error)
+                }
+            }
+            continuation.onTermination = { _ in task.cancel() }
+        }
     }
 
     // MARK: - Plumbing
@@ -139,6 +155,10 @@ nonisolated final class APIClient: Sendable {
         guard (200..<400).contains(status) else { throw APIError.status(status) }
         return data
     }
+}
+
+private nonisolated struct SyncEvent: Decodable {
+    let seq: Int
 }
 
 private nonisolated final class NoRedirects: NSObject, URLSessionTaskDelegate {

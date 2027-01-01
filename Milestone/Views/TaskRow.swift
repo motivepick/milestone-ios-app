@@ -18,7 +18,6 @@ struct TaskRow: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.borderless)
-            .disabled(task.isDraft)
             .accessibilityLabel(task.closed ? Text("Reopen") : Text("Done"))
 
             // A regular button highlights the whole row on tap, the borderless one above keeps its own taps.
@@ -47,14 +46,12 @@ struct TaskRow: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(Rectangle())
             }
-            .disabled(task.isDraft)
             .accessibilityIdentifier("openTask")
         }
-        .opacity(task.isDraft ? 0.5 : 1)
     }
 
     private var note: String? {
-        let firstLine = task.description?
+        let firstLine = task.description
             .split(whereSeparator: \.isNewline)
             .first { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
         return firstLine.map { String($0).trimmingCharacters(in: .whitespaces) }

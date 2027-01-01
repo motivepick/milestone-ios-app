@@ -73,6 +73,16 @@
         }
       }
     },
+    "Cancel": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отменить"
+          }
+        }
+      }
+    },
     "Closed": {
       "localizations": {
         "ru": {
@@ -333,6 +343,16 @@
         }
       }
     },
+    "Some changes are not sent yet": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не все изменения отправлены"
+          }
+        }
+      }
+    },
     "Swipe a task to the left to put it off": {
       "localizations": {
         "ru": {
@@ -399,6 +419,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Сервер ответил кодом %lld"
+          }
+        }
+      }
+    },
+    "They will be lost if you log out now. Connect to the internet to send them.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Если выйти сейчас, они пропадут. Подключитесь к интернету, чтобы их отправить."
           }
         }
       }
