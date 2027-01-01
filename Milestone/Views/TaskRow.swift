@@ -135,6 +135,8 @@ extension View {
 private nonisolated struct CardShape: Shape {
     func path(in rect: CGRect) -> Path {
         let card = rect.insetBy(dx: -Card.padding.leading, dy: -Card.padding.top)
-        return RoundedRectangle(cornerRadius: 26, style: .continuous).path(in: card)
+        let shape = RoundedRectangle(cornerRadius: 26, style: .continuous).path(in: card)
+        // Handed over as a rounded rectangle, the preview gets the corners of UIKit, rounder than the card on a short row
+        return Path(shape.cgPath.mutableCopy()!)
     }
 }
