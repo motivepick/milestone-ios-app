@@ -1,6 +1,6 @@
 # Milestone for iOS
 
-A native SwiftUI client of [Milestone](https://milestone.yaskovdev.com), a simple TODO list. It is made to groom the tasks on the go: add, reorder, close, delete, set a due date.
+A native SwiftUI client of [Milestone](https://milestone.yaskovdev.com), a simple TODO list. It is made to groom the tasks on the go: add, reorder, close, delete, set a due date, find.
 
 The back end is [milestone-back-end](https://github.com/motivepick/milestone-back-end), the web app is [milestone-web-app](https://github.com/motivepick/milestone-web-app).
 

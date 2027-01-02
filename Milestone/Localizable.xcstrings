@@ -173,6 +173,16 @@
         }
       }
     },
+    "Find a task": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Найти задачу"
+          }
+        }
+      }
+    },
     "Later": {
       "localizations": {
         "ru": {

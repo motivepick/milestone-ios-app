@@ -10,6 +10,8 @@ struct InboxView: View {
     @State private var user: User?
     @State private var isAdding = false
     @State private var confirmingLogOut = false
+    @State private var query = ""
+    @State private var searchIndex = TaskSearch.Index()
 
     init(auth: AuthStore, deepLink: Binding<DeepLink?>) {
         self.auth = auth
@@ -18,47 +20,55 @@ struct InboxView: View {
     }
 
     var body: some View {
+        // Once for the results and for the empty state
+        let searchWords = TaskSearch.words(query)
+        let searchGroups = searchIndex.search(inbox: store.inbox, later: store.later, closed: store.closed, query: query)
         NavigationStack {
             List {
-                // The plus stands where the tasks have their circles, so the text starts in line with theirs
-                HStack(spacing: 12) {
-                    Image(systemName: "plus")
-                        .font(.title2)
-                        .foregroundStyle(.tint)
-                        .frame(width: TaskRow.markWidth)
-                        .accessibilityHidden(true)
-                        .onTapGesture { isAdding = true }
-                    NewTaskField(placeholder: String(localized: "What should I not forget?"), text: $newTask, isFocused: $isAdding, onReturn: add)
-                }
-                    .stableListReordering()
-                    .card()
-
-                Section {
-                    ForEach(store.inbox) { task in
-                        TaskRow(task: task) { close(task) } open: {
-                            isAdding = false
-                            selected = task
-                        }
-                            .swipeActions(edge: .leading) {
-                                Button { close(task) } label: { Label("Done", systemImage: "checkmark") }
-                                    .tint(.green)
-                            }
-                            .swipeActions(edge: .trailing) {
-                                Button(role: .destructive) { store.delete(task) } label: { Label("Delete", systemImage: "trash") }
-                                Button { store.move(task, to: .later) } label: { Label("Later", systemImage: "moon.zzz") }
-                                    .tint(.indigo)
-                            }
-                            .card()
+                if searchWords.isEmpty {
+                    // The plus stands where the tasks have their circles, so the text starts in line with theirs
+                    HStack(spacing: 12) {
+                        Image(systemName: "plus")
+                            .font(.title2)
+                            .foregroundStyle(.tint)
+                            .frame(width: TaskRow.markWidth)
+                            .accessibilityHidden(true)
+                            .onTapGesture { isAdding = true }
+                        NewTaskField(placeholder: String(localized: "What should I not forget?"), text: $newTask, isFocused: $isAdding, onReturn: add)
                     }
-                    .onMove { source, destination in store.move(.inbox, from: source, to: destination) }
-                }
+                        .stableListReordering()
+                        .card()
 
-                footer
-                    .cardListFooter()
+                    Section {
+                        ForEach(store.inbox) { task in
+                            TaskRow(task: task) { close(task) } open: {
+                                isAdding = false
+                                selected = task
+                            }
+                                .swipeActions(edge: .leading) {
+                                    Button { close(task) } label: { Label("Done", systemImage: "checkmark") }
+                                        .tint(.green)
+                                }
+                                .swipeActions(edge: .trailing) {
+                                    Button(role: .destructive) { store.delete(task) } label: { Label("Delete", systemImage: "trash") }
+                                    Button { store.move(task, to: .later) } label: { Label("Later", systemImage: "moon.zzz") }
+                                        .tint(.indigo)
+                                }
+                                .card()
+                        }
+                        .onMove { source, destination in store.move(.inbox, from: source, to: destination) }
+                    }
+
+                    footer
+                        .cardListFooter()
+                } else {
+                    SearchResults(store: store, groups: searchGroups, words: searchWords) { task in selected = task }
+                }
             }
             .cardList()
             .scrollDismissesKeyboard(.immediately)
-            .overlay { emptyState }
+            .overlay { emptyState(searching: !searchWords.isEmpty, found: !searchGroups.isEmpty) }
+            .searchable(text: $query, prompt: Text("Find a task"))
             .refreshable { await store.sync() }
             .navigationTitle("Tasks")
             .toolbar { menu }
@@ -95,8 +105,12 @@ struct InboxView: View {
         }
     }
 
-    @ViewBuilder private var emptyState: some View {
-        if store.inbox.isEmpty && store.isLoaded {
+    @ViewBuilder private func emptyState(searching: Bool, found: Bool) -> some View {
+        if searching {
+            if !found {
+                ContentUnavailableView.search(text: query)
+            }
+        } else if store.inbox.isEmpty && store.isLoaded {
             ContentUnavailableView("No tasks!", systemImage: "checkmark.circle")
                 .allowsHitTesting(false)
         }

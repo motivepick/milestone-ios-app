@@ -101,6 +101,21 @@ final class MilestoneUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Today"].exists)
         app.navigationBars.buttons.firstMatch.tap()
 
+        // The search finds the closed task by a word of its note, and it can be reopened right there
+        let search = app.searchFields.firstMatch
+        XCTAssertTrue(search.waitForExistence(timeout: 5))
+        search.tap()
+        search.typeText("LITERS")
+        XCTAssertTrue(task.waitForExistence(timeout: 3))
+        XCTAssertTrue(app.staticTexts["Closed · 1"].exists)
+        app.cells.containing(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch.buttons["Reopen"].tap()
+        XCTAssertTrue(app.staticTexts["Tasks · 1"].waitForExistence(timeout: 3))
+        search.tap()
+        search.typeText(" nothing like this")
+        XCTAssertTrue(task.waitForNonExistence(timeout: 3))
+        app.buttons["close"].tap()
+        XCTAssertTrue(task.waitForExistence(timeout: 3))
+
         app.buttons["menu"].tap()
         app.buttons["Delete tasks and log out"].tap()
         XCTAssertTrue(app.buttons["tryWithoutLogin"].waitForExistence(timeout: 10))

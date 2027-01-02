@@ -4,6 +4,8 @@ struct TaskRow: View {
     let task: TaskItem
     let toggle: () -> Void
     let open: () -> Void
+    /// The words of the search to highlight, none outside of it
+    var highlight: [TaskSearch.Text] = []
 
     /// The width of the circle, so that the marks of other rows take the same place
     static let markWidth: CGFloat = 26
@@ -24,7 +26,7 @@ struct TaskRow: View {
             // It tints its content, so the colors below are concrete instead of hierarchical.
             Button(action: open) {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(task.name)
+                    Text(highlighted(task.name))
                         .strikethrough(task.closed)
                         .foregroundStyle(task.closed ? Color.secondary : Color.primary)
                     if task.dueDate != nil || note != nil {
@@ -34,7 +36,7 @@ struct TaskRow: View {
                                     .layoutPriority(1)
                             }
                             if let note {
-                                Label(note, systemImage: "note.text")
+                                Label { Text(highlighted(note)) } icon: { Image(systemName: "note.text") }
                                     .labelStyle(.compact)
                                     .font(.footnote)
                                     .foregroundStyle(Color.secondary)
@@ -51,11 +53,35 @@ struct TaskRow: View {
     }
 
     private var note: String? {
+        if !highlight.isEmpty, let snippet = TaskSearch.snippet(name: task.name, description: task.description, words: highlight) {
+            return snippet
+        }
         let firstLine = task.description
             .split(whereSeparator: \.isNewline)
             .first { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
         return firstLine.map { String($0).trimmingCharacters(in: .whitespaces) }
     }
+
+    private func highlighted(_ text: String) -> AttributedString {
+        var attributed = AttributedString(text)
+        guard !highlight.isEmpty else { return attributed }
+        for range in TaskSearch.ranges(of: highlight, in: text) {
+            let start = String.Index(utf16Offset: range.lowerBound, in: text)
+            let end = String.Index(utf16Offset: range.upperBound, in: text)
+            guard let from = AttributedString.Index(start, within: attributed),
+                  let to = AttributedString.Index(end, within: attributed) else { continue }
+            attributed[from..<to].backgroundColor = .searchMatch
+            attributed[from..<to].foregroundColor = .primary
+        }
+        return attributed
+    }
+}
+
+extension Color {
+    /// Like the found text in Safari and Notes, denser in the dark so that the match stays readable
+    static let searchMatch = Color(uiColor: UIColor { traits in
+        UIColor.systemYellow.withAlphaComponent(traits.userInterfaceStyle == .dark ? 0.5 : 0.4)
+    })
 }
 
 struct DueDateLabel: View {
