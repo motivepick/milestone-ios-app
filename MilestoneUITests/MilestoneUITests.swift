@@ -14,7 +14,7 @@ final class MilestoneUITests: XCTestCase {
         app.launch()
 
         app.buttons["tryWithoutLogin"].tap()
-        let newTask = app.textFields["newTask"]
+        let newTask = app.textViews["newTask"]
         XCTAssertTrue(newTask.waitForExistence(timeout: 15))
         // A new task is typed in line with the names of the tasks
         let firstTask = app.buttons.matching(identifier: "openTask").firstMatch
@@ -23,6 +23,12 @@ final class MilestoneUITests: XCTestCase {
 
         let name = "Buy milk \(Int.random(in: 1000...9999))"
         newTask.tap()
+        // A long thought wraps and can be read before it is added, then the field is one line again
+        let oneLine = newTask.frame.height
+        newTask.typeText("Call the bank and ask why the card does not work abroad, and about the cashback on travel")
+        XCTAssertGreaterThan(newTask.frame.height, oneLine * 2)
+        newTask.typeText("\n")
+        XCTAssertEqual(newTask.frame.height, oneLine, accuracy: 1)
         newTask.typeText(name + "\n")
         let task = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch
         XCTAssertTrue(task.waitForExistence(timeout: 5))

@@ -27,11 +27,12 @@ struct InboxView: View {
             List {
                 if searchWords.isEmpty {
                     // The plus stands where the tasks have their circles, so the text starts in line with theirs
-                    HStack(spacing: 12) {
+                    HStack(alignment: .top, spacing: 12) {
+                        // In line with the first line of a long new task
                         Image(systemName: "plus")
                             .font(.title2)
                             .foregroundStyle(.tint)
-                            .frame(width: TaskRow.markWidth)
+                            .frame(width: TaskRow.markWidth, height: NewTaskField.lineHeight)
                             .accessibilityHidden(true)
                             .onTapGesture { isAdding = true }
                         NewTaskField(placeholder: String(localized: "What should I not forget?"), text: $newTask, isFocused: $isAdding, onReturn: add)
